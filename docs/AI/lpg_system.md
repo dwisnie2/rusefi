@@ -1,6 +1,8 @@
 # LPG (sequential gas injection) system
 
 Module: `firmware/controllers/modules/lpg/` (`MODULE_LPG`, `LpgController` engine module).
+Enabled by default (`MODULE_LPG ?= yes` in `modules.mk`); a board opts out with `MODULE_LPG = no`
+in `board.mk` and `#define ts_show_lpg false` in `prepend.txt` (done for `small-can-board`).
 Tests: `unit_tests/tests/lpg/`. TunerStudio: top-level menu "LPG" between Fuel and Ignition.
 
 ## Files

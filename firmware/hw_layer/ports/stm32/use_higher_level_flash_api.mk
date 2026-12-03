@@ -4,4 +4,4 @@
 # use higher level API instead
 DDEFS += -DEFI_STORAGE_MFS=TRUE
 # Are we going to store something else but settings?
-DDEFS += -DMFS_CFG_MAX_RECORDS=8 -DMFS_CFG_TRANSACTION_MAX=0
+DDEFS += -DMFS_CFG_MAX_RECORDS=9 -DMFS_CFG_TRANSACTION_MAX=0

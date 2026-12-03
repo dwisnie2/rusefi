@@ -1,0 +1,20 @@
+! [tag:lpg_hardware_config] LPG hardware lives in engine_configuration_s so that burn can
+! re-initialize pins and ADC subscriptions by diffing activeConfiguration. Calibration is in lpg_tables.txt.
+bit lpgEnabled,"yes","no";Master enable for the sequential LPG system. When disabled no LPG output is ever driven and fueling is identical to petrol-only operation.
+output_pin_e[MAX_CYLINDER_COUNT iterate] lpgInjectionPins;LPG injector output for each cylinder. The external peak and hold driver receives a plain logic pulse.
+pin_output_mode_e lpgInjectionPinMode;
+output_pin_e lpgValvePin;Reducer / rail solenoid valve output.
+pin_output_mode_e lpgValvePinMode;
+output_pin_e lpgTankValvePin;Optional separate tank (multivalve) solenoid output. Opens before the reducer valve by the configured lead time.
+pin_output_mode_e lpgTankValvePinMode;
+output_pin_e lpgLedPin;Optional fuel selector LED. Off: petrol, slow blink: waiting / priming, fast blink: fault, steady: LPG.
+pin_output_mode_e lpgLedPinMode;
+output_pin_e lpgBuzzerPin;Optional buzzer output.
+pin_output_mode_e lpgBuzzerPinMode;
+switch_input_pin_e lpgSwitchPin;Momentary fuel selector push button.
+pin_input_mode_e lpgSwitchPinMode;Use an inverted mode for a button that pulls the input low.
+linear_sensor_s lpgPressureSensor;Gas pressure sensor (kPa). Reference is selected by the gas pressure measurement mode.
+linear_sensor_s lpgMapSensor;Optional dedicated manifold absolute pressure sensor of the gas harness (kPa absolute).
+ThermistorConf lpgGasTempSensor;Gas temperature NTC thermistor.
+ThermistorConf lpgReducerTempSensor;Reducer (vaporizer) temperature NTC thermistor.
+adc_channel_e lpgTankLevelChannel;Gas tank level sender input.

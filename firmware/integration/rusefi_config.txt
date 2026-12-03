@@ -2060,6 +2060,7 @@ custom dfco_fuel_cut_mode_e 1 bits, U08, @OFFSET@, [0:1], @@dfco_fuel_cut_mode_e
 dfco_fuel_cut_mode_e dfcoFuelCutMode;Overrun uses the TPS, RPM and vehicle-speed thresholds below. Decel requires Enable Engine State Machine and its Decelerating state, or RPM falling faster than the Decel RPM rate threshold when no vehicle-speed sensor is configured. Decel does not use the overrun TPS/RPM/speed/gear gates. Both accepts either path. Coolant, MAP, tuning and Lua guards apply in all modes. Active state-machine shifts suppress fuel cut.
 bit coastingFuelCutRequiresGear,"enabled","disabled";Require a valid DetectedGear greater than zero for the Overrun path. Neutral, unknown or invalid gear prevents overrun fuel cut. Configure gear detection before enabling. Does not restrict the Decel path.
 include_file controllers/modules/fuel_pump/fuel_pump_engineConfiguration.txt
+include_file controllers/modules/lpg/lpg_engineConfiguration.txt
 end_struct
 
 ! note that this magic field name is used by LiveDataParserPanel
@@ -2605,6 +2606,7 @@ include_file controllers/modules/fuel_pump/fuel_pump_tables.txt
 	gppwm_note_t[SCRIPT_SETTING_COUNT iterate] scriptSettingName;
 include_file controllers/modules/burst_knock/burst_knock_tables.txt
 include_file controllers/actuators/vvt_advanced_tables.txt
+include_file controllers/modules/lpg/lpg_tables.txt
 end_struct
 
 #define PPS_OK_INDICATOR "Pedal OK"
@@ -2668,6 +2670,7 @@ end_struct
 #define ts_show_burst_knock true
 #define ts_show_engine_state_machine true
 #define ts_show_wot_enrichment true
+#define ts_show_lpg true
 #define ts_show_hbridge_function true
 #define ts_show_aux_sensors true
 #define ts_show_clutch_up true

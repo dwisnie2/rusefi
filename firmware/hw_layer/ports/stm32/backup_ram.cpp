@@ -19,6 +19,8 @@ uint32_t backupRamLoad(backup_ram_e idx) {
 		return RTCD1.rtc->BKP2R;
 	case backup_ram_e::OdometerValidate:
 		return RTCD1.rtc->BKP3R;
+	case backup_ram_e::LpgRequest:
+		return (RTCD1.rtc->BKP0R >> 24) & 0xff;
 	default:
 		criticalError("Invalid backup ram idx %d", (int)idx);
 		return 0;
@@ -45,6 +47,9 @@ void backupRamSave(backup_ram_e idx, uint32_t value) {
 		break;
 	case backup_ram_e::OdometerValidate:
 		RTCD1.rtc->BKP3R = value;
+		break;
+	case backup_ram_e::LpgRequest:
+		RTCD1.rtc->BKP0R = (RTCD1.rtc->BKP0R & ~0xff000000) | ((value & 0xff) << 24);
 		break;
 	default:
 		criticalError("Invalid backup ram idx %d, value %lx", (int)idx, value);

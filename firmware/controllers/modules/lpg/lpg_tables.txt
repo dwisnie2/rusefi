@@ -1,0 +1,100 @@
+! LPG calibration, appended to persistent_config_s (config->...). Hardware is in lpg_engineConfiguration.txt.
+! [tag:lpg_config_enums] these lists must match the enums in rusefi_enums.h
+#define lpg_startup_mode_e_enum "Remember last choice", "Always request LPG", "Always request petrol", "INVALID"
+custom lpg_startup_mode_e 1 bits, U08, @OFFSET@, [0:1], @@lpg_startup_mode_e_enum@@
+#define lpg_pressure_mode_e_enum "Absolute", "Gauge (relative to baro)", "Differential to MAP", "INVALID"
+custom lpg_pressure_mode_e 1 bits, U08, @OFFSET@, [0:1], @@lpg_pressure_mode_e_enum@@
+#define lpg_map_source_e_enum "Engine MAP sensor", "Dedicated LPG MAP input"
+custom lpg_map_source_e 1 bits, U08, @OFFSET@, [0:0], @@lpg_map_source_e_enum@@
+#define lpg_dc_action_e_enum "Warning only", "Add petrol", "Fall back to petrol", "INVALID"
+custom lpg_dc_action_e 1 bits, U08, @OFFSET@, [0:1], @@lpg_dc_action_e_enum@@
+
+#define LPG_PW_CORR_PW_COUNT 12
+#define LPG_PW_CORR_RPM_COUNT 8
+#define LPG_PT_CORR_DP_COUNT 8
+#define LPG_PT_CORR_TEMP_COUNT 8
+#define LPG_DEADTIME_BATT_COUNT 8
+#define LPG_DEADTIME_PRESS_COUNT 4
+#define LPG_SHORT_PULSE_COUNT 8
+#define LPG_TANK_CURVE_COUNT 8
+#define LPG_SHARE_LOAD_COUNT 8
+#define LPG_SHARE_RPM_COUNT 8
+
+bit lpgUseVeTable,"yes","no";Use the separate LPG VE table for the LPG dose. When disabled the petrol VE is used.
+bit lpgUseIgnitionTable,"yes","no";Use the separate LPG ignition table as base advance on LPG. Knock, idle, CLT/IAT, limiter and launch corrections still apply.
+bit lpgUseLambdaTable,"yes","no";Use the separate LPG target lambda table on LPG.
+bit lpgLtftEnabled,"yes","no";Learn and apply a long term fuel trim bank dedicated to LPG. Uses the deadband, limits and time constants of the petrol LTFT settings.
+bit lpgUsePetrolShareTable,"yes","no";Inject the petrol share from the petrol share table while running on LPG.
+bit lpgSwitchOnlyBelowTps,"yes","no";Only start switching to LPG while the throttle is below the switch TPS limit, for example when lifting off.
+bit lpgDeadTimeUseDeltaP,"yes","no";Look up the LPG dead time using measured differential pressure instead of the reference pressure.
+
+lpg_startup_mode_e lpgStartupMode;Driver request after ignition on.
+lpg_pressure_mode_e lpgPressureMode;What the gas pressure sensor reading is referenced to.
+lpg_map_source_e lpgMapSource;Manifold pressure used for the LPG differential pressure.
+lpg_dc_action_e lpgDutyCycleAction;Reaction when the full LPG dose would exceed the maximum LPG duty cycle.
+
+uint16_t lpgSwitchDebounceMs;Fuel selector button debounce time.;"ms", 1, 0, 0, 1000, 0
+uint8_t autoscale lpgEmergencyStartHoldTime;Hold the button this long with ignition on and engine stopped to arm an emergency start on LPG.;"s", 0.1, 0, 1, 25, 1
+uint8_t autoscale lpgCrankingMultiplier;Multiplier of the LPG dose while cranking during an emergency LPG start.;"mult", 0.02, 0, 0, 5, 2
+int16_t lpgMinReducerTemp;Reducer temperature required before switching to LPG. Ignored when no reducer sensor is configured.;"C", 1, 0, -40, 150, 0
+int16_t lpgMinCoolantTemp;Coolant temperature required before switching to LPG.;"C", 1, 0, -40, 150, 0
+uint8_t lpgTempHysteresis;Temperature conditions stay satisfied until the temperature falls this far below the threshold.;"C", 1, 0, 0, 50, 0
+int16_t lpgWarmStartCoolantTemp;Engine starts at or above this coolant temperature use the warm start delay.;"C", 1, 0, -40, 150, 0
+uint16_t autoscale lpgSwitchDelayAfterStart;Minimum engine running time before switching to LPG.;"s", 0.1, 0, 0, 600, 1
+uint16_t autoscale lpgWarmStartDelay;Minimum engine running time before switching to LPG after a warm start.;"s", 0.1, 0, 0, 600, 1
+uint16_t lpgSwitchMinRpm;Switching to LPG starts only above this RPM.;"rpm", 1, 0, 0, 20000, 0
+uint16_t lpgSwitchMaxRpm;Switching to LPG starts only below this RPM.;"rpm", 1, 0, 0, 20000, 0
+uint16_t lpgSwitchMaxMap;Switching to LPG starts only at or below this MAP.;"kPa", 1, 0, 0, 400, 0
+uint8_t lpgSwitchMaxTps;TPS limit used when switching is restricted to low throttle.;"%", 1, 0, 0, 100, 0
+uint16_t lpgPrimingDuration;The gas valve opens this long before the first cylinder switches, while petrol is still injected.;"ms", 1, 0, 0, 5000, 0
+uint16_t lpgTankValveLead;The tank valve opens this long before the reducer valve.;"ms", 1, 0, 0, 2000, 0
+uint8_t lpgCylinderSwitchDelayCycles;Engine cycles between switching consecutive cylinders in firing order.;"cycles", 1, 0, 1, 50, 0
+uint8_t lpgOverlapCycles;Engine cycles during which a freshly switched cylinder receives both petrol and LPG. 0 is break-before-make.;"cycles", 1, 0, 0, 20, 0
+uint16_t autoscale lpgMinDeltaP;Differential pressure below this means no gas and causes fallback to petrol.;"kPa", 0.1, 0, 0, 1000, 1
+uint16_t autoscale lpgMaxDeltaP;Differential pressure above this means reducer overpressure and causes fallback to petrol.;"kPa", 0.1, 0, 0, 1000, 1
+uint16_t lpgFaultDebounceMs;A pressure, temperature or duty cycle fault must last this long before fallback.;"ms", 1, 0, 0, 10000, 0
+int16_t lpgMinGasTempSafety;Gas temperature below this causes fallback to petrol.;"C", 1, 0, -40, 150, 0
+int16_t lpgMinReducerTempSafety;Reducer temperature below this causes fallback to petrol.;"C", 1, 0, -40, 150, 0
+uint8_t lpgMaxDutyCycle;Maximum LPG injector duty cycle.;"%", 1, 0, 0, 100, 0
+uint16_t autoscale lpgSensorMinVoltage;Gas pressure and temperature inputs below this voltage are reported as short to ground.;"V", 0.001, 0, 0, 5, 3
+uint16_t autoscale lpgSensorMaxVoltage;Gas pressure and temperature inputs above this voltage are reported as open circuit / short to supply.;"V", 0.001, 0, 0, 5, 3
+uint16_t lpgSensorFaultDebounceMs;An input voltage must stay out of range this long before the sensor is reported faulty.;"ms", 1, 0, 0, 10000, 0
+uint8_t lpgTankFilterTimeConstant;Time constant of the tank level low pass filter.;"s", 1, 0, 0, 120, 0
+uint8_t lpgTankReservePercent;Tank level reserve threshold.;"%", 1, 0, 0, 100, 0
+
+uint8_t autoscale lpgStoichRatio;Stoichiometric AFR of the gas, used for the LPG dose independently of petrol and flex fuel.;":1", 0.1, 0, 5, 25, 1
+float lpgInjectorFlow;LPG injector mass flow at the reference differential pressure.;"g/s", 1, 0, 0, 100, 3
+uint16_t autoscale lpgReferenceDeltaP;Differential pressure at which the injector flow is specified.;"kPa", 0.1, 0, 10, 1000, 1
+uint16_t autoscale lpgMinPulseWidth;Shortest LPG opening pulse, dead time included.;"ms", 0.01, 0, 0, 20, 2
+int16_t lpgInjectionTimingOffset;LPG injection start angle relative to the petrol injection start angle.;"deg", 1, 0, -720, 720, 0
+uint8_t autoscale lpgWallWettingScale;Share of the petrol wall wetting model applied to the LPG dose. Gas does not form a wall film, normally 0.;"", 0.01, 0, 0, 1, 2
+uint8_t autoscale lpgAeMultiplier;Multiplier of the acceleration enrichment on the LPG dose.;"mult", 0.01, 0, 0, 2.5, 2
+uint16_t autoscale lpgMinPetrolBlendPw;Petrol blend pulses shorter than this are not injected, that cycle runs entirely on LPG.;"ms", 0.01, 0, 0, 20, 2
+
+int16_t[LPG_DEADTIME_BATT_COUNT] autoscale lpgDeadTimeBattBins;;"volts", 0.01, 0, 0, 22, 2
+uint16_t[LPG_DEADTIME_PRESS_COUNT] lpgDeadTimePressureBins;;"kPa", 1, 0, 0, 1000, 0
+int16_t[LPG_DEADTIME_PRESS_COUNT x LPG_DEADTIME_BATT_COUNT] autoscale lpgDeadTimeTable;LPG injector dead time;"ms", 0.01, 0, 0, 20, 2
+
+uint16_t[LPG_SHORT_PULSE_COUNT] autoscale lpgShortPulseBins;;"ms", 0.01, 0, 0, 50, 2
+int16_t[LPG_SHORT_PULSE_COUNT] autoscale lpgShortPulseAdder;Added to short corrected LPG pulses to compensate injector non-linearity.;"ms", 0.01, 0, -5, 5, 2
+
+uint16_t[LPG_PW_CORR_PW_COUNT] autoscale lpgPwCorrPwBins;Calculated base LPG pulse width without dead time.;"ms", 0.01, 0, 0, 100, 2
+uint16_t[LPG_PW_CORR_RPM_COUNT] lpgPwCorrRpmBins;;"rpm", 1, 0, 0, 20000, 0
+uint16_t[LPG_PW_CORR_RPM_COUNT x LPG_PW_CORR_PW_COUNT] autoscale lpgPwCorrectionTable;LPG pulse width multiplier by calculated pulse width and RPM. 1.0 is neutral.;"mult", 0.001, 0, 0, 3, 3
+
+uint16_t[LPG_PT_CORR_DP_COUNT] autoscale lpgPtCorrPressureBins;;"kPa", 0.1, 0, 0, 1000, 1
+int16_t[LPG_PT_CORR_TEMP_COUNT] lpgPtCorrTempBins;;"C", 1, 0, -40, 150, 0
+uint16_t[LPG_PT_CORR_TEMP_COUNT x LPG_PT_CORR_DP_COUNT] autoscale lpgPressureTempCorrTable;LPG pulse width multiplier by differential pressure and gas temperature, on top of the square root pressure compensation. 1.0 is neutral.;"mult", 0.001, 0, 0, 3, 3
+
+uint16_t[LPG_SHARE_LOAD_COUNT] lpgPetrolShareLoadBins;;"load", 1, 0, 0, 1000, 0
+uint16_t[LPG_SHARE_RPM_COUNT] lpgPetrolShareRpmBins;;"rpm", 1, 0, 0, 20000, 0
+uint8_t[LPG_SHARE_LOAD_COUNT x LPG_SHARE_RPM_COUNT] autoscale lpgPetrolShareTable;Share of the fuel delivered as petrol while running on LPG.;"%", 0.5, 0, 0, 100, 1
+
+uint16_t[LPG_TANK_CURVE_COUNT] autoscale lpgTankLevelVoltBins;;"volts", 0.001, 0, 0, 5, 3
+uint8_t[LPG_TANK_CURVE_COUNT] autoscale lpgTankLevelValues;;"%", 0.5, 0, 0, 100, 1
+
+int16_t[MAX_CYLINDER_COUNT iterate] autoscale lpgCylinderTrim;Per cylinder LPG fuel trim.;"%", 0.1, 0, -50, 50, 1
+
+uint16_t[VE_LOAD_COUNT x VE_RPM_COUNT] autoscale lpgVeTable;LPG VE table using the petrol VE axes.;"%", 0.1, 0, 0, 999, 1
+int16_t[IGN_LOAD_COUNT x IGN_RPM_COUNT] autoscale lpgIgnitionTable;LPG base ignition table using the petrol ignition axes.;"deg", 0.1, 0, -20, 90, 1
+uint8_t[FUEL_LOAD_COUNT x FUEL_RPM_COUNT] autoscale lpgLambdaTable;LPG target lambda using the petrol target axes. 1.0 is stoichiometric for the gas.;"lambda", {1/@@PACK_MULT_LAMBDA_CFG@@}, 0, 0.6, 1.5, 2

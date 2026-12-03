@@ -2,7 +2,8 @@
 
 #include "adc_subscription.h"
 
-static AdcSubscriptionEntry s_entries[16];
+// LPG adds up to five analog inputs on top of the usual sensor set
+static AdcSubscriptionEntry s_entries[24];
 
 #if EFI_UNIT_TEST
 void AdcSubscription::resetForUnitTest() {

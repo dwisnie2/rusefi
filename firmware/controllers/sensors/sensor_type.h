@@ -173,6 +173,13 @@ enum class SensorType : unsigned char {
 	Tps1Unfiltered,
 	Tps2Unfiltered,
 
+	// LPG: absolute gas pressure is derived by LpgController, this is the sensor reading as configured
+	LpgPressure,
+	LpgManifoldPressure,
+	LpgGasTemperature,
+	LpgReducerTemperature,
+	LpgTankLevel,
+
 	// Preserve existing numeric sensor IDs: append new types above PlaceholderLast.
 
 	// Leave me at the end!

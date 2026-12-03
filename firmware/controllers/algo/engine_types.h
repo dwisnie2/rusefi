@@ -423,6 +423,25 @@ typedef enum {
 	LUA_COMMAND_10,
 	BENCH_BOOST_VALVE,
 	BENCH_SPEEDO_TEST,
+	// LPG outputs, see LpgController
+	BENCH_LPG_VALVE,
+	BENCH_LPG_TANK_VALVE,
+	BENCH_LPG_LED,
+	BENCH_LPG_BUZZER,
+	BENCH_LPG_INJ_1,
+	BENCH_LPG_INJ_2,
+	BENCH_LPG_INJ_3,
+	BENCH_LPG_INJ_4,
+	BENCH_LPG_INJ_5,
+	BENCH_LPG_INJ_6,
+	BENCH_LPG_INJ_7,
+	BENCH_LPG_INJ_8,
+	BENCH_LPG_INJ_9,
+	BENCH_LPG_INJ_10,
+	BENCH_LPG_INJ_11,
+	BENCH_LPG_INJ_12,
+	BENCH_LPG_LTFT_RESET,
+	BENCH_LPG_LTFT_APPLY_TO_VE,
 } bench_mode_e;
 
 // Reason why SD logging is or is not currently writing (for the SD: Logging state indicator)

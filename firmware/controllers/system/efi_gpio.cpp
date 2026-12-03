@@ -59,6 +59,12 @@ static const char* const injectorStage2Names[] = { "Injector Second Stage 1", "I
 static const char* const injectorStage2ShortNames[] = { PROTOCOL_INJ_STAGE2_SHORT_PREFIX "1", PROTOCOL_INJ_STAGE2_SHORT_PREFIX "2", "j3", "j4", "j5", "j6", "j7", "j8",
 		"j9", "jA", "jB", "jC"};
 
+static const char* const injectorLpgNames[] = { "LPG Injector 1", "LPG Injector 2", "LPG Injector 3", "LPG Injector 4", "LPG Injector 5", "LPG Injector 6",
+		"LPG Injector 7", "LPG Injector 8", "LPG Injector 9", "LPG Injector 10", "LPG Injector 11", "LPG Injector 12"};
+
+static const char* const injectorLpgShortNames[] = { "g1", "g2", "g3", "g4", "g5", "g6", "g7", "g8",
+		"g9", "gA", "gB", "gC"};
+
 static const char* const auxValveShortNames[] = { "a1", "a2"};
 
 static RegisteredOutputPin * registeredOutputHead = nullptr;
@@ -152,6 +158,10 @@ EnginePins::EnginePins() :
 		fuelPumpRelay2("Fuel pump Relay 2", CONFIG_PIN_OFFSETS(fuelPump2)),
 		nitrousRelay("Nitrous Relay", CONFIG_PIN_OFFSETS(nitrousRelay)),
 		vvlRelay("VVL Relay", CONFIG_PIN_OFFSETS(vvlRelay)),
+		lpgValve("LPG Valve", CONFIG_PIN_OFFSETS(lpgValve)),
+		lpgTankValve("LPG Tank Valve", CONFIG_PIN_OFFSETS(lpgTankValve)),
+		lpgLed("LPG LED", CONFIG_PIN_OFFSETS(lpgLed)),
+		lpgBuzzer("LPG Buzzer", CONFIG_PIN_OFFSETS(lpgBuzzer)),
 #if EFI_HD_ACR
 		harleyAcr("Harley ACR", CONFIG_OFFSET(acrPin)),
 		harleyAcr2("Harley ACR 2", CONFIG_OFFSET(acrPin2)),
@@ -188,6 +198,10 @@ EnginePins::EnginePins() :
 		enginePins.injectorsStage2[i].injectorIndex = i;
 		enginePins.injectorsStage2[i].setName(injectorStage2Names[i]);
 		enginePins.injectorsStage2[i].shortName = injectorStage2ShortNames[i];
+
+		// LPG pins keep injectorIndex -1 so they never touch the petrol injectorStateN channels
+		enginePins.injectorsLpg[i].setName(injectorLpgNames[i]);
+		enginePins.injectorsLpg[i].shortName = injectorLpgShortNames[i];
 	}
 
 	static_assert(efi::size(auxValveShortNames) >= AUX_DIGITAL_VALVE_COUNT, "Too many aux valve pins");
@@ -225,6 +239,7 @@ bool EnginePins::stopPins() {
 		result |= coils[i].stop();
 		result |= injectors[i].stop();
 		result |= injectorsStage2[i].stop();
+		result |= injectorsLpg[i].stop();
 		result |= trailingCoils[i].stop();
 	}
 	for (int i = 0; i < AUX_DIGITAL_VALVE_COUNT; i++) {
@@ -311,6 +326,10 @@ void EnginePins::stopInjectionPins() {
 				(wasCylinderOutputEnabled(i) && !isCylinderOutputEnabled(i))) {
 			enginePins.injectorsStage2[i].deInit();
 		}
+		if (isPinOrModeChanged(lpgInjectionPins[i], lpgInjectionPinMode) ||
+				(wasCylinderOutputEnabled(i) && !isCylinderOutputEnabled(i))) {
+			enginePins.injectorsLpg[i].deInit();
+		}
 	}
 }
 
@@ -383,6 +402,12 @@ void EnginePins::startInjectionPins(bool forUnitTest) {
 			output->initPin(output->getName(), engineConfiguration->injectionPinsStage2[i],
 					engineConfiguration->injectionPinMode);
 		}
+
+		output = &enginePins.injectorsLpg[i];
+		if (isPinOrModeChanged(lpgInjectionPins[i], lpgInjectionPinMode) || !wasCylinderOutputEnabled(i)) {
+			output->initPin(output->getName(), engineConfiguration->lpgInjectionPins[i],
+					engineConfiguration->lpgInjectionPinMode);
+		}
 	}
 #endif /* EFI_PROD_CODE */
 }
@@ -432,6 +457,10 @@ OutputPin *EnginePins::getOutputPinForBenchMode(bench_mode_e index) {
 		return &idleSolenoidPin;
 	case BENCH_FAN_RELAY_2:
 		return &fanRelay2;
+	case BENCH_LPG_VALVE:
+		return &lpgValve;
+	case BENCH_LPG_TANK_VALVE:
+		return &lpgTankValve;
 	default:
 		criticalError("Unexpected bench pin %d", index);
 	}

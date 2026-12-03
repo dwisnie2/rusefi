@@ -42,6 +42,11 @@ enum class backup_ram_e {
 	 */
 	OdometerValidate,
 
+	/**
+	 * Last LPG / petrol choice of the driver, 8-bit (stored in BKP0R 24..31), see LpgController
+	 */
+	LpgRequest,
+
 	/* The number of stored backup variables */
 	BACKUP_RAM_NUM,
 };

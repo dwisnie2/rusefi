@@ -360,3 +360,11 @@ Usages:
     prepend: integration/rusefi_config_shared.txt
     output_name: wot_enrichment
     engineModule: WotEnrichment
+
+  - name: lpg_state
+    java: LpgState.java
+    folder: controllers/modules/lpg
+    prepend: integration/rusefi_config_shared.txt
+    output_name: lpg
+    engineModule: LpgController
+    conditional_compilation: "EFI_ENGINE_CONTROL"

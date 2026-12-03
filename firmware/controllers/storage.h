@@ -55,6 +55,8 @@ enum StorageItemId {
 	EFI_LUA_PAGE_RECORD_ID = 5,
 	EFI_TOOTH_PROFILE_RECORD_ID = 6,
 	EFI_VR_MODEL_RECORD_ID = 7,
+	// MFS_CFG_MAX_RECORDS must stay above the highest id
+	EFI_LPG_LTFT_RECORD_ID = 8,
 
 	EFI_STORAGE_TOTAL_ITEMS
 };

@@ -52,6 +52,7 @@ DOCS_ENUMS_INPUTS = \
   $(PROJECT_DIR)/controllers/modules/burst_knock/burst_knock_state.txt \
   $(PROJECT_DIR)/controllers/modules/engine_state_machine/engine_state_machine_state.txt \
   $(PROJECT_DIR)/controllers/modules/wot_enrichment/wot_enrichment_state.txt \
+  $(PROJECT_DIR)/controllers/modules/lpg/lpg_state.txt \
   $(PROJECT_DIR)/integration/rusefi_config_trigger.txt \
   $(PROJECT_DIR)/integration/ts_protocol.txt \
   $(PROJECT_DIR)/integration/LiveData.yaml \

@@ -92,6 +92,11 @@ public:
 	RegisteredOutputPin fuelPumpRelay2;
 	RegisteredOutputPin nitrousRelay;
 	RegisteredOutputPin vvlRelay;
+	// [tag:lpg_hardware_config] LPG reducer/tank valves and driver signalling
+	RegisteredOutputPin lpgValve;
+	RegisteredOutputPin lpgTankValve;
+	RegisteredOutputPin lpgLed;
+	RegisteredOutputPin lpgBuzzer;
 #if EFI_HD_ACR
 	RegisteredNamedOutputPin harleyAcr;
 	RegisteredOutputPin harleyAcr2;
@@ -128,6 +133,7 @@ public:
 
 	InjectorOutputPin injectors[MAX_CYLINDER_COUNT];
 	InjectorOutputPin injectorsStage2[MAX_CYLINDER_COUNT];
+	InjectorOutputPin injectorsLpg[MAX_CYLINDER_COUNT];
 	IgnitionOutputPin coils[MAX_CYLINDER_COUNT];
 	IgnitionOutputPin trailingCoils[MAX_CYLINDER_COUNT];
 	NamedOutputPin auxValve[AUX_DIGITAL_VALVE_COUNT];

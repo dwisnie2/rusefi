@@ -984,6 +984,30 @@ enum class fuel_pump_mode_e : uint8_t {
 	Pwm = 2,
 };
 
+// [tag:lpg_config_enums] Values match the LPG tuning schema in lpg_tables.txt.
+enum class lpg_startup_mode_e : uint8_t {
+	RememberLast = 0,
+	AlwaysLpg = 1,
+	AlwaysPetrol = 2,
+};
+
+enum class lpg_pressure_mode_e : uint8_t {
+	Absolute = 0,
+	Gauge = 1,
+	DifferentialToMap = 2,
+};
+
+enum class lpg_map_source_e : uint8_t {
+	EngineMap = 0,
+	DedicatedInput = 1,
+};
+
+enum class lpg_dc_action_e : uint8_t {
+	WarnOnly = 0,
+	AddPetrol = 1,
+	FallbackToPetrol = 2,
+};
+
 enum class SDLoggerMode : uint8_t {
 	None = 0,
 	Mlg = 1,

@@ -465,10 +465,11 @@ TEST(LpgLtft, LearnsOnlyOnPureLpgAndTrimsLpgDose) {
 	EXPECT_NEAR(0.1f, lpg.getLtft().getTrim(0, 5, 5), 0.01f);
 	EXPECT_FALSE(lpg.allowPetrolLtftLearning());
 
-	// learned trim multiplies the LPG dose (on top of the STFT)
+	// learned trim multiplies the LPG dose (on top of the STFT); this call learns again afterwards
+	const float learnedTrim = lpg.getLtft().getTrim(0, 5, 5);
 	ClosedLoopFuelResult neutral;
 	getLpg().updateFueling(rpm, load, petrolParts(), 1, 0, neutral);
-	EXPECT_NEAR(PETROL_CYCLE_MASS * (1 + lpg.getLtft().getTrim(0, 5, 5)), lpg.getCylinderLpgMass(0), 1e-5);
+	EXPECT_NEAR(PETROL_CYCLE_MASS * (1 + learnedTrim), lpg.getCylinderLpgMass(0), 1e-5);
 
 	lpg.getLtft().reset();
 	EXPECT_FLOAT_EQ(0, lpg.getLtft().getTrim(0, 5, 5));

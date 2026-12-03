@@ -444,8 +444,12 @@ void LpgController::updateButton(efitick_t nowNt) {
 		return;
 	}
 
+#if EFI_GPIO_HARDWARE
 	const bool raw = isBrainPinValid(engineConfiguration->lpgSwitchPin)
 		&& efiReadPin(engineConfiguration->lpgSwitchPin, engineConfiguration->lpgSwitchPinMode);
+#else
+	const bool raw = false;
+#endif
 #if EFI_SHAFT_POSITION_INPUT
 	const bool engineStopped = engine->rpmCalculator.isStopped();
 #else

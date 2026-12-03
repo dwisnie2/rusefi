@@ -389,12 +389,12 @@ TEST(LpgIgnition, LpgTableReplacesBaseAdvanceAndBlends) {
 	const float lpgAdvance = getRunningAdvance(2000, 50);
 	EXPECT_NEAR(petrolAdvance + 10, lpgAdvance, 1e-3);
 	// CLT / IAT / idle timing corrections are added on top of whichever base table is used
-	const float lpgCorrections = engine->ignitionState.getAdvance(2000, 50) - lpgAdvance;
+	const float lpgCorrections = engine->ignitionState.getWrappedAdvance(2000, 50) - lpgAdvance;
 
 	// switched off table: back to petrol advance, same corrections
 	config->lpgUseIgnitionTable = false;
 	EXPECT_NEAR(petrolAdvance, getRunningAdvance(2000, 50), 1e-3);
-	EXPECT_NEAR(lpgCorrections, engine->ignitionState.getAdvance(2000, 50) - getRunningAdvance(2000, 50), 1e-3);
+	EXPECT_NEAR(lpgCorrections, engine->ignitionState.getWrappedAdvance(2000, 50) - getRunningAdvance(2000, 50), 1e-3);
 }
 
 TEST(LpgIgnition, KnockRetardActsOnLpgTiming) {

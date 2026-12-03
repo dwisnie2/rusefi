@@ -14,6 +14,7 @@
 #include "vvt_generated.h"
 #include "mc33810_state_generated.h"
 #include "ads7128_state_generated.h"
+#include "lpg_state_generated.h"
 #include <livedata_board_extra.h>
 
 template<>
@@ -118,16 +119,14 @@ const fuel_pump_control_s* getLiveData(size_t) {
 }
 #endif
 
-#ifdef MODULE_LPG
 template<>
 const lpg_state_s* getLiveData(size_t) {
-#if EFI_ENGINE_CONTROL
+#if defined(MODULE_LPG) && EFI_ENGINE_CONTROL
 	return &engine->module<LpgController>().unmock();
 #else
 	return nullptr;
 #endif
 }
-#endif
 
 template<>
 const main_relay_s* getLiveData(size_t) {

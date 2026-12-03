@@ -6,6 +6,15 @@
 
 #include "backup_ram.h"
 
+#if HAL_USE_RTC
+// BKP0R packs fields written from different threads and interrupt contexts
+static void backupRamUpdateBkp0(uint32_t mask, uint32_t bits) {
+	syssts_t status = chSysGetStatusAndLockX();
+	RTCD1.rtc->BKP0R = (RTCD1.rtc->BKP0R & ~mask) | (bits & mask);
+	chSysRestoreStatusX(status);
+}
+#endif /* HAL_USE_RTC */
+
 uint32_t backupRamLoad(backup_ram_e idx) {
 #if HAL_USE_RTC
 	switch (idx) {
@@ -34,10 +43,10 @@ void backupRamSave(backup_ram_e idx, uint32_t value) {
 #if HAL_USE_RTC
 	switch (idx) {
 	case backup_ram_e::StepperPosition:
-		RTCD1.rtc->BKP0R = (RTCD1.rtc->BKP0R & ~0x0000ffff) | (value & 0xffff);
+		backupRamUpdateBkp0(0x0000ffff, value);
 		break;
 	case backup_ram_e::IgnCounter:
-		RTCD1.rtc->BKP0R = (RTCD1.rtc->BKP0R & ~0x00ff0000) | ((value & 0xff) << 16);
+		backupRamUpdateBkp0(0x00ff0000, value << 16);
 		break;
 	case backup_ram_e::MccStatus:
 		RTCD1.rtc->BKP1R = value;
@@ -49,7 +58,7 @@ void backupRamSave(backup_ram_e idx, uint32_t value) {
 		RTCD1.rtc->BKP3R = value;
 		break;
 	case backup_ram_e::LpgRequest:
-		RTCD1.rtc->BKP0R = (RTCD1.rtc->BKP0R & ~0xff000000) | ((value & 0xff) << 24);
+		backupRamUpdateBkp0(0xff000000, value << 24);
 		break;
 	default:
 		criticalError("Invalid backup ram idx %d, value %lx", (int)idx, value);

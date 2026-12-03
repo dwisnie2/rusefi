@@ -677,6 +677,7 @@ TEST(LpgSmoothSwitch, EngineStopSkipsTheRamp) {
 	lpg.setRevolutionCounterForUnitTest(8);
 	lpgTick(5);
 	ASSERT_EQ(LpgState::Active, lpg.getState());
+	runBlendFueling();
 	pressLpgButton();
 	ASSERT_EQ(LpgState::SwitchingToPetrol, lpg.getState());
 

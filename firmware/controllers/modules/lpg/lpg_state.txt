@@ -18,7 +18,7 @@ struct_no_prefix lpg_state_s
 	bit lpgBlending;petrol blend active
 	bit lpgSwitchPressed;button pressed
 	bit lpgDutyCycleLimited;duty cycle limited
-	uint8_t lpgState;state: 0 off, 1 wait, 2 priming, 3 switching, 4 active, 5 fallback, 6 emergency start;"", 1, 0, 0, 6, 0, "LPG"
+	uint8_t lpgState;state;"", 1, 0, 0, 6, 0, "LPG"
 	uint8_t lpgWaitReason;wait reason;"", 1, 0, 0, 20, 0, "LPG"
 	uint8_t lpgFaultReason;fault reason;"", 1, 0, 0, 20, 0, "LPG"
 	uint8_t lpgSwitchedCylinders;cylinders on LPG;"", 1, 0, 0, 12, 0, "LPG"

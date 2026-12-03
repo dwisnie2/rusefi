@@ -31,8 +31,8 @@ private:
 	float getMaxAdjustment() const;
 	float getMinAdjustment() const;
 
-	// trim * LPG_LTFT_SCALE, 0 is neutral
-	int16_t m_trims[FT_BANK_COUNT][VE_LOAD_COUNT][VE_RPM_COUNT] = {};
+	// fractional trim, 0 is neutral; float like the petrol LTFT so slow integration does not stall
+	float m_trims[FT_BANK_COUNT][VE_LOAD_COUNT][VE_RPM_COUNT] = {};
 	bool m_loadPending = false;
 	bool m_learning = false;
 	bool m_saveRequestNeeded = false;

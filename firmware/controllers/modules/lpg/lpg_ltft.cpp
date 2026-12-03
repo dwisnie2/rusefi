@@ -7,7 +7,6 @@
 #include "lpg_ltft.h"
 #include "storage.h"
 
-static constexpr float LPG_LTFT_SCALE = 10000;
 // +/-25% maximum, same as the petrol LTFT
 static constexpr float LPG_LTFT_MAX_ADJ = 0.25f;
 static constexpr uint32_t LPG_LTFT_SAVE_AFTER_HITS = 1000;
@@ -66,9 +65,8 @@ void LpgLtft::learn(const ClosedLoopFuelResult& stft, float rpm, float fuelLoad,
 			continue;
 		}
 
-		const float trim = m_trims[bank][x.Idx][y.Idx] / LPG_LTFT_SCALE;
-		const float newTrim = clampF(getMinAdjustment(), trim + k * (lambdaCorrection - trim), getMaxAdjustment());
-		m_trims[bank][x.Idx][y.Idx] = static_cast<int16_t>(newTrim * LPG_LTFT_SCALE);
+		const float trim = m_trims[bank][x.Idx][y.Idx];
+		m_trims[bank][x.Idx][y.Idx] = clampF(getMinAdjustment(), trim + k * (lambdaCorrection - trim), getMaxAdjustment());
 		m_learning = true;
 	}
 
@@ -98,7 +96,7 @@ float LpgLtft::getCorrection(size_t bank, float rpm, float fuelLoad) const {
 		m_trims[bank],
 		config->veLoadBins, fuelLoad,
 		config->veRpmBins, rpm
-	) / LPG_LTFT_SCALE;
+	);
 }
 
 void LpgLtft::reset() {
@@ -111,7 +109,7 @@ void LpgLtft::applyToLpgVe() {
 		for (size_t rpmIndex = 0; rpmIndex < VE_RPM_COUNT; rpmIndex++) {
 			float k = 0;
 			for (size_t bank = 0; bank < FT_BANK_COUNT; bank++) {
-				k += 1.0f + m_trims[bank][loadIndex][rpmIndex] / LPG_LTFT_SCALE;
+				k += 1.0f + m_trims[bank][loadIndex][rpmIndex];
 			}
 			k = k / FT_BANK_COUNT;
 			config->lpgVeTable[loadIndex][rpmIndex] = config->lpgVeTable[loadIndex][rpmIndex] * k;
@@ -143,9 +141,9 @@ bool LpgLtft::store() {
 }
 
 float LpgLtft::getTrim(size_t bank, size_t loadIndex, size_t rpmIndex) const {
-	return m_trims[bank][loadIndex][rpmIndex] / LPG_LTFT_SCALE;
+	return m_trims[bank][loadIndex][rpmIndex];
 }
 
 void LpgLtft::setTrimForUnitTest(size_t bank, size_t loadIndex, size_t rpmIndex, float trim) {
-	m_trims[bank][loadIndex][rpmIndex] = static_cast<int16_t>(trim * LPG_LTFT_SCALE);
+	m_trims[bank][loadIndex][rpmIndex] = trim;
 }

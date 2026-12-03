@@ -1,6 +1,7 @@
 #include "pch.h"
 
 #include "lpg_test_util.h"
+#include "fuel_math.h"
 #include "spark_logic.h"
 
 #include <vector>
@@ -33,7 +34,7 @@ static void forceSequentialInjection() {
 	ASSERT_EQ(IM_SEQUENTIAL, getCurrentInjectionMode());
 }
 
-static void forcePetrolShare(float percent) {
+static void forcePetrolShare(uint8_t percent) {
 	config->lpgBlendOverrideEnable = true;
 	config->lpgBlendOverridePct = percent;
 }

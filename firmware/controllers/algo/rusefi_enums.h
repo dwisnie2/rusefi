@@ -1004,8 +1004,24 @@ enum class lpg_map_source_e : uint8_t {
 
 enum class lpg_dc_action_e : uint8_t {
 	WarnOnly = 0,
+	// proportional petrol blend, just enough to keep the LPG injectors below the duty cycle limit
 	AddPetrol = 1,
 	FallbackToPetrol = 2,
+};
+
+enum class lpg_blend_mode_e : uint8_t {
+	Simultaneous = 0,
+	Alternating = 1,
+};
+
+enum class lpg_min_pw_strategy_e : uint8_t {
+	ClampToLpg = 0,
+	AutoAlternating = 1,
+};
+
+enum class lpg_pressure_adder_source_e : uint8_t {
+	DeltaP = 0,
+	GasPressure = 1,
 };
 
 enum class SDLoggerMode : uint8_t {

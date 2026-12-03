@@ -104,6 +104,11 @@ static void prepareCylinderIgnitionSchedule(angle_t dwellAngleDuration, floatms_
 	const int index = getIgnitionPinForIndex(event->cylinderIndex, ignitionMode);
 	const int coilIndex = getCylinderNumberAtIndex(index);
 	angle_t finalIgnitionTiming =	getEngineState()->timingAdvance[coilIndex];
+#ifdef MODULE_LPG
+	// [tag:lpg_alternating_blend] the next charge of this cylinder is decided now: whole petrol or whole LPG
+	finalIgnitionTiming = engine->module<LpgController>()->getSparkAdvance(
+		getCylinderNumberAtIndex(event->cylinderIndex), finalIgnitionTiming);
+#endif // MODULE_LPG
 	// Stash which cylinder we're scheduling so that knock sensing knows which
 	// cylinder just fired
 	event->coilIndex = coilIndex;

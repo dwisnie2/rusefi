@@ -6,8 +6,14 @@ custom lpg_startup_mode_e 1 bits, U08, @OFFSET@, [0:1], @@lpg_startup_mode_e_enu
 custom lpg_pressure_mode_e 1 bits, U08, @OFFSET@, [0:1], @@lpg_pressure_mode_e_enum@@
 #define lpg_map_source_e_enum "Engine MAP sensor", "Dedicated LPG MAP input"
 custom lpg_map_source_e 1 bits, U08, @OFFSET@, [0:0], @@lpg_map_source_e_enum@@
-#define lpg_dc_action_e_enum "Warning only", "Add petrol", "Fall back to petrol", "INVALID"
+#define lpg_dc_action_e_enum "Warning only", "Proportional petrol blend", "Fall back to petrol", "INVALID"
 custom lpg_dc_action_e 1 bits, U08, @OFFSET@, [0:1], @@lpg_dc_action_e_enum@@
+#define lpg_blend_mode_e_enum "Simultaneous (both fuels every cycle)", "Alternating (whole cycles per fuel)"
+custom lpg_blend_mode_e 1 bits, U08, @OFFSET@, [0:0], @@lpg_blend_mode_e_enum@@
+#define lpg_min_pw_strategy_e_enum "Clamp to LPG", "Auto switch to alternating"
+custom lpg_min_pw_strategy_e 1 bits, U08, @OFFSET@, [0:0], @@lpg_min_pw_strategy_e_enum@@
+#define lpg_pressure_adder_source_e_enum "Delta P (gas - MAP)", "Gas pressure (absolute)"
+custom lpg_pressure_adder_source_e 1 bits, U08, @OFFSET@, [0:0], @@lpg_pressure_adder_source_e_enum@@
 
 #define LPG_PW_CORR_PW_COUNT 12
 #define LPG_PW_CORR_RPM_COUNT 8
@@ -17,21 +23,24 @@ custom lpg_dc_action_e 1 bits, U08, @OFFSET@, [0:1], @@lpg_dc_action_e_enum@@
 #define LPG_DEADTIME_PRESS_COUNT 4
 #define LPG_SHORT_PULSE_COUNT 8
 #define LPG_TANK_CURVE_COUNT 8
-#define LPG_SHARE_LOAD_COUNT 8
-#define LPG_SHARE_RPM_COUNT 8
+#define LPG_PRESSURE_ADDER_COUNT 8
 
 bit lpgUseVeTable,"yes","no";Use the separate LPG VE table for the LPG dose. When disabled the petrol VE is used.
 bit lpgUseIgnitionTable,"yes","no";Use the separate LPG ignition table as base advance on LPG. Knock, idle, CLT/IAT, limiter and launch corrections still apply.
 bit lpgUseLambdaTable,"yes","no";Use the separate LPG target lambda table on LPG.
 bit lpgLtftEnabled,"yes","no";Learn and apply a long term fuel trim bank dedicated to LPG. Uses the deadband, limits and time constants of the petrol LTFT settings.
-bit lpgUsePetrolShareTable,"yes","no";Inject the petrol share from the petrol share table while running on LPG.
+bit lpgSmoothSwitchEnabled,"yes","no";Ramp the petrol share between 100% and the target over the smooth switch cycles instead of switching cylinder by cylinder. Faults, engine stop and sync loss still switch to petrol at once.
+bit lpgBlendOverrideEnable,"yes","no";Tuning aid: force the petrol share below instead of the maps. Cleared at every power up and ignition off.
 bit lpgSwitchOnlyBelowTps,"yes","no";Only start switching to LPG while the throttle is below the switch TPS limit, for example when lifting off.
 bit lpgDeadTimeUseDeltaP,"yes","no";Look up the LPG dead time using measured differential pressure instead of the reference pressure.
 
 lpg_startup_mode_e lpgStartupMode;Driver request after ignition on.
 lpg_pressure_mode_e lpgPressureMode;What the gas pressure sensor reading is referenced to.
 lpg_map_source_e lpgMapSource;Manifold pressure used for the LPG differential pressure.
-lpg_dc_action_e lpgDutyCycleAction;Reaction when the full LPG dose would exceed the maximum LPG duty cycle.
+lpg_dc_action_e lpgDutyCycleAction;Reaction when the LPG dose would exceed the maximum LPG duty cycle.
+lpg_blend_mode_e lpgBlendMode;How a petrol share is delivered: both fuels in every cycle, or whole cycles of either fuel spread over the cylinders.
+lpg_min_pw_strategy_e lpgBelowMinPwStrategy;Simultaneous mode, petrol pulse shorter than the minimum petrol blend pulse: drop the petrol, or deliver the share as whole petrol cycles.
+lpg_pressure_adder_source_e lpgPressureAdderSource;Pressure used as X axis of the petrol share adder curve.
 
 uint16_t lpgSwitchDebounceMs;Fuel selector button debounce time.;"ms", 1, 0, 0, 1000, 0
 uint8_t autoscale lpgEmergencyStartHoldTime;Hold the button this long with ignition on and engine stopped to arm an emergency start on LPG.;"s", 0.1, 0, 1, 25, 1
@@ -69,7 +78,9 @@ uint16_t autoscale lpgMinPulseWidth;Shortest LPG opening pulse, dead time includ
 int16_t lpgInjectionTimingOffset;LPG injection start angle relative to the petrol injection start angle.;"deg", 1, 0, -720, 720, 0
 uint8_t autoscale lpgWallWettingScale;Share of the petrol wall wetting model applied to the LPG dose. Gas does not form a wall film, normally 0.;"", 0.01, 0, 0, 1, 2
 uint8_t autoscale lpgAeMultiplier;Multiplier of the acceleration enrichment on the LPG dose.;"mult", 0.01, 0, 0, 2.5, 2
-uint16_t autoscale lpgMinPetrolBlendPw;Petrol blend pulses shorter than this are not injected, that cycle runs entirely on LPG.;"ms", 0.01, 0, 0, 20, 2
+uint16_t autoscale lpgMinPetrolBlendPw;Simultaneous mode: petrol pulses shorter than this are handled by the below minimum pulse strategy.;"ms", 0.01, 0, 0, 20, 2
+uint16_t lpgSmoothSwitchCycles;Engine cycles for a full smooth switch between 100% and 0% petrol.;"cycles", 1, 0, 1, 1000, 0
+uint8_t lpgBlendOverridePct;Petrol share forced by the blend override.;"%", 1, 0, 0, 100, 0
 
 int16_t[LPG_DEADTIME_BATT_COUNT] autoscale lpgDeadTimeBattBins;;"volts", 0.01, 0, 0, 22, 2
 uint16_t[LPG_DEADTIME_PRESS_COUNT] lpgDeadTimePressureBins;;"kPa", 1, 0, 0, 1000, 0
@@ -86,9 +97,8 @@ uint16_t[LPG_PT_CORR_DP_COUNT] autoscale lpgPtCorrPressureBins;;"kPa", 0.1, 0, 0
 int16_t[LPG_PT_CORR_TEMP_COUNT] lpgPtCorrTempBins;;"C", 1, 0, -40, 150, 0
 uint16_t[LPG_PT_CORR_TEMP_COUNT x LPG_PT_CORR_DP_COUNT] autoscale lpgPressureTempCorrTable;LPG pulse width multiplier by differential pressure and gas temperature, on top of the square root pressure compensation. 1.0 is neutral.;"mult", 0.001, 0, 0, 3, 3
 
-uint16_t[LPG_SHARE_LOAD_COUNT] lpgPetrolShareLoadBins;;"load", 1, 0, 0, 1000, 0
-uint16_t[LPG_SHARE_RPM_COUNT] lpgPetrolShareRpmBins;;"rpm", 1, 0, 0, 20000, 0
-uint8_t[LPG_SHARE_LOAD_COUNT x LPG_SHARE_RPM_COUNT] autoscale lpgPetrolShareTable;Share of the fuel delivered as petrol while running on LPG.;"%", 0.5, 0, 0, 100, 1
+uint16_t[LPG_PRESSURE_ADDER_COUNT] autoscale lpgPressurePetrolAdderBins;;"kPa", 0.1, 0, 0, 1000, 1
+uint8_t[LPG_PRESSURE_ADDER_COUNT] autoscale lpgPressurePetrolAdder;Petrol share added by gas pressure, for example to support a weak reducer at high load.;"%", 0.5, 0, 0, 100, 1
 
 uint16_t[LPG_TANK_CURVE_COUNT] autoscale lpgTankLevelVoltBins;;"volts", 0.001, 0, 0, 5, 3
 uint8_t[LPG_TANK_CURVE_COUNT] autoscale lpgTankLevelValues;;"%", 0.5, 0, 0, 100, 1
@@ -96,5 +106,6 @@ uint8_t[LPG_TANK_CURVE_COUNT] autoscale lpgTankLevelValues;;"%", 0.5, 0, 0, 100,
 int16_t[MAX_CYLINDER_COUNT iterate] autoscale lpgCylinderTrim;Per cylinder LPG fuel trim.;"%", 0.1, 0, -50, 50, 1
 
 uint16_t[VE_LOAD_COUNT x VE_RPM_COUNT] autoscale lpgVeTable;LPG VE table using the petrol VE axes.;"%", 0.1, 0, 0, 999, 1
+uint8_t[VE_LOAD_COUNT x VE_RPM_COUNT] autoscale lpgPetrolShareTable;Petrol share of the fuel while on LPG, on the petrol VE axes.;"%", 0.5, 0, 0, 100, 1
 int16_t[IGN_LOAD_COUNT x IGN_RPM_COUNT] autoscale lpgIgnitionTable;LPG base ignition table using the petrol ignition axes.;"deg", 0.1, 0, -20, 90, 1
 uint8_t[FUEL_LOAD_COUNT x FUEL_RPM_COUNT] autoscale lpgLambdaTable;LPG target lambda using the petrol target axes. 1.0 is stoichiometric for the gas.;"lambda", {1/@@PACK_MULT_LAMBDA_CFG@@}, 0, 0.6, 1.5, 2

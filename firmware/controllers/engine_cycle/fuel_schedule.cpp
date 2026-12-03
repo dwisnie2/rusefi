@@ -269,6 +269,15 @@ bool InjectionEvent::update() {
 
 #ifdef MODULE_LPG
 	updateLpgInjectionAngle();
+	// [tag:lpg_alternating_blend] the earlier of the two pulses aimed at the same intake decides the charge
+	float lpgLead = lpgStartAngle - injectionStartAngle;
+	const float engineCycle = getEngineState()->engineCycle;
+	if (lpgLead > engineCycle / 2) {
+		lpgLead -= engineCycle;
+	} else if (lpgLead <= -engineCycle / 2) {
+		lpgLead += engineCycle;
+	}
+	m_lpgLeads = lpgLead < 0;
 #endif // MODULE_LPG
 
 	injection_mode_e mode = getCurrentInjectionMode();

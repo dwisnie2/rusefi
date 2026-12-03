@@ -45,6 +45,12 @@ static bool isTableAllZero(const TTable& table) {
 	return true;
 }
 
+static void setLpgPressureAdderDefaults() {
+	static const float adderBins[] = { 50, 75, 100, 125, 150, 175, 200, 250 };
+	copyArray(config->lpgPressurePetrolAdderBins, adderBins);
+	setArrayValues(config->lpgPressurePetrolAdder, 0);
+}
+
 void setLpgDefaultConfiguration() {
 	engineConfiguration->lpgEnabled = false;
 
@@ -133,10 +139,15 @@ void setLpgDefaultConfiguration() {
 	copyArray(config->lpgPtCorrTempBins, ptTempBins);
 	setTable(config->lpgPressureTempCorrTable, 1.0f);
 
-	static const uint16_t shareLoadBins[] = { 20, 40, 60, 80, 100, 130, 160, 200 };
-	copyArray(config->lpgPetrolShareLoadBins, shareLoadBins);
-	copyArray(config->lpgPetrolShareRpmBins, pwCorrRpmBins);
 	setTable(config->lpgPetrolShareTable, 0.0f);
+	setLpgPressureAdderDefaults();
+	config->lpgPressureAdderSource = lpg_pressure_adder_source_e::DeltaP;
+	config->lpgBlendMode = lpg_blend_mode_e::Simultaneous;
+	config->lpgBelowMinPwStrategy = lpg_min_pw_strategy_e::ClampToLpg;
+	config->lpgSmoothSwitchEnabled = false;
+	config->lpgSmoothSwitchCycles = 20;
+	config->lpgBlendOverrideEnable = false;
+	config->lpgBlendOverridePct = 0;
 
 	static const float tankVoltBins[] = { 0.5f, 1.07f, 1.64f, 2.21f, 2.79f, 3.36f, 3.93f, 4.5f };
 	static const float tankLevels[] = { 0, 14.5f, 28.5f, 43, 57, 71.5f, 85.5f, 100 };
@@ -149,7 +160,6 @@ void setLpgDefaultConfiguration() {
 	config->lpgUseIgnitionTable = false;
 	config->lpgUseLambdaTable = false;
 	config->lpgLtftEnabled = false;
-	config->lpgUsePetrolShareTable = false;
 	config->lpgSwitchOnlyBelowTps = false;
 	config->lpgDeadTimeUseDeltaP = false;
 }
@@ -160,6 +170,16 @@ bool lpgApplyDefaultsOrFix() {
 	// tunes older than the LPG feature carry zeros in the whole LPG calibration
 	if (config->lpgStoichRatio < 5) {
 		setLpgDefaultConfiguration();
+		changed = true;
+	}
+
+	// tunes from before the blending options
+	if (!(config->lpgPressurePetrolAdderBins[1] > config->lpgPressurePetrolAdderBins[0])) {
+		setLpgPressureAdderDefaults();
+		changed = true;
+	}
+	if (config->lpgSmoothSwitchCycles == 0) {
+		config->lpgSmoothSwitchCycles = 20;
 		changed = true;
 	}
 
@@ -188,6 +208,8 @@ void initLpg() {
 }
 
 void LpgController::init() {
+	// the blend override is a tuning aid, never active after a power cycle
+	config->lpgBlendOverrideEnable = false;
 	m_ltft.init();
 	restoreRequest();
 }
@@ -214,6 +236,8 @@ void LpgController::onIgnitionStateChanged(bool ignitionOn) {
 	resetSequence();
 	if (ignitionOn) {
 		restoreRequest();
+	} else {
+		config->lpgBlendOverrideEnable = false;
 	}
 }
 
@@ -263,10 +287,19 @@ void LpgController::resetSequence() {
 	for (size_t i = 0; i < MAX_CYLINDER_COUNT; i++) {
 		m_cylinderMode[i] = LpgCylinderMode::Petrol;
 		m_cylinderLpgMass[i] = 0;
+		m_cylinderPetrolShare[i] = 1;
+		m_cylinderLpgFraction[i] = 0;
+		m_cylinderAlternating[i] = false;
 	}
 	m_fuelFraction = 0;
 	m_schedulingDuration = 0;
 	m_dutyCycleExceeded = false;
+	m_rampActive = false;
+	m_rampShare = 1;
+	m_effectiveShare = 1;
+	m_allPetrol = true;
+	m_sparkAdvanceValid = false;
+	resetBlendDecisions();
 	m_lowPressure.reset();
 	m_highPressure.reset();
 	m_gasTempLow.reset();
@@ -320,6 +353,137 @@ uint32_t LpgController::getEngineCyclesSinceSwitchStart() const {
 	uint32_t revolutions = getLpgRevolutionCounter() - m_switchStartRevolution;
 	uint32_t revolutionsPerCycle = engine->engineState.engineCycle > 360 ? 2 : 1;
 	return revolutions / revolutionsPerCycle;
+}
+
+void LpgController::startRamp(float petrolShare) {
+	m_rampActive = true;
+	m_rampShare = clampF(0, petrolShare, 1);
+	m_rampLastRevolution = getLpgRevolutionCounter();
+}
+
+void LpgController::advanceRamp(float direction) {
+	const uint32_t revolution = getLpgRevolutionCounter();
+	const uint32_t revolutions = revolution - m_rampLastRevolution;
+	m_rampLastRevolution = revolution;
+	const float revolutionsPerCycle = engine->engineState.engineCycle > 360 ? 2 : 1;
+	const float cycles = revolutions / revolutionsPerCycle;
+	const float fullSwitchCycles = std::max<float>(1, config->lpgSmoothSwitchCycles);
+	m_rampShare = clampF(0, m_rampShare + direction * cycles / fullSwitchCycles, 1);
+}
+
+float LpgController::getPressurePetrolAdder() const {
+	const float pressure = config->lpgPressureAdderSource == lpg_pressure_adder_source_e::GasPressure
+		? m_gasPressureAbs : m_deltaP;
+	if (!m_hasPressureSensor || !std::isfinite(pressure)) {
+		return 0;
+	}
+	return 0.01f * interpolate2d(pressure, config->lpgPressurePetrolAdderBins, config->lpgPressurePetrolAdder);
+}
+
+float LpgController::getMaxLpgFractionForDuty(float fullMass, float rpm, float cycleMs) const {
+	const float maxPulse = 0.01f * config->lpgMaxDutyCycle * cycleMs;
+	if (m_injector.getInjectionDuration(fullMass, rpm) <= maxPulse) {
+		return 1;
+	}
+	// the pulse grows monotonically with the mass, bisect for the largest LPG fraction that fits
+	float low = 0;
+	float high = 1;
+	for (int i = 0; i < 16; i++) {
+		const float middle = 0.5f * (low + high);
+		if (m_injector.getInjectionDuration(fullMass * middle, rpm) <= maxPulse) {
+			low = middle;
+		} else {
+			high = middle;
+		}
+	}
+	return low;
+}
+
+void LpgController::resetBlendDecisions() {
+	m_blend.reset(engineConfiguration->cylindersCount);
+	for (size_t i = 0; i < MAX_CYLINDER_COUNT; i++) {
+		m_decisionPending[i] = false;
+		m_pendingPetrol[i] = false;
+		m_chargePetrol[i] = false;
+	}
+}
+
+void LpgController::refreshSlotMap() {
+	const size_t cylinders = engineConfiguration->cylindersCount;
+	if (cylinders < 1 || cylinders > MAX_CYLINDER_COUNT) {
+		return;
+	}
+	if (m_blend.getSlots() != cylinders) {
+		resetBlendDecisions();
+	}
+	for (size_t index = 0; index < cylinders; index++) {
+		const size_t cylinder = getCylinderNumberAtIndex(index);
+		if (cylinder < MAX_CYLINDER_COUNT) {
+			m_slotOfCylinder[cylinder] = index;
+		}
+	}
+}
+
+bool LpgController::stepBlend(size_t cylinderNumber) {
+	return m_blend.step(m_slotOfCylinder[cylinderNumber], m_cylinderPetrolShare[cylinderNumber]);
+}
+
+bool LpgController::isCylinderAlternating(size_t cylinderNumber) const {
+	return cylinderNumber < MAX_CYLINDER_COUNT && isLpgInjectionActive() && m_cylinderAlternating[cylinderNumber];
+}
+
+bool LpgController::takeSparkFuelDecision(size_t cylinderNumber) {
+	if (cylinderNumber >= MAX_CYLINDER_COUNT) {
+		return false;
+	}
+	if (!m_decisionPending[cylinderNumber]) {
+		m_pendingPetrol[cylinderNumber] = stepBlend(cylinderNumber);
+		m_decisionPending[cylinderNumber] = true;
+	}
+	return m_pendingPetrol[cylinderNumber];
+}
+
+bool LpgController::takeInjectionFuelDecision(size_t cylinderNumber, bool leader) {
+	if (cylinderNumber >= MAX_CYLINDER_COUNT) {
+		return false;
+	}
+	if (leader) {
+		if (m_decisionPending[cylinderNumber]) {
+			m_chargePetrol[cylinderNumber] = m_pendingPetrol[cylinderNumber];
+			m_decisionPending[cylinderNumber] = false;
+		} else {
+			// no spark was planned since the last charge (spark cut, ignition off): keep the fuel ratio
+			m_chargePetrol[cylinderNumber] = stepBlend(cylinderNumber);
+		}
+	}
+	return m_chargePetrol[cylinderNumber];
+}
+
+bool LpgController::wantsPerCylinderTiming() const {
+	return config->lpgUseIgnitionTable && isLpgInjectionActive();
+}
+
+void LpgController::setCylinderSparkAdvance(size_t cylinderNumber, angle_t petrolAdvance, angle_t lpgAdvance) {
+	if (cylinderNumber >= MAX_CYLINDER_COUNT) {
+		return;
+	}
+	m_sparkAdvancePetrol[cylinderNumber] = petrolAdvance;
+	m_sparkAdvanceLpg[cylinderNumber] = lpgAdvance;
+	m_sparkAdvanceValid = true;
+}
+
+angle_t LpgController::getCylinderSparkAdvance(size_t cylinderNumber, bool petrol) const {
+	if (cylinderNumber >= MAX_CYLINDER_COUNT) {
+		return 0;
+	}
+	return petrol ? m_sparkAdvancePetrol[cylinderNumber] : m_sparkAdvanceLpg[cylinderNumber];
+}
+
+angle_t LpgController::getSparkAdvance(size_t cylinderNumber, angle_t blendedAdvance) {
+	if (!m_sparkAdvanceValid || !wantsPerCylinderTiming() || !isCylinderAlternating(cylinderNumber)) {
+		return blendedAdvance;
+	}
+	return getCylinderSparkAdvance(cylinderNumber, takeSparkFuelDecision(cylinderNumber));
 }
 
 bool LpgController::hasOutputs() const {
@@ -631,6 +795,27 @@ void LpgController::updateStateMachine(efitick_t nowNt) {
 	}
 
 	if (!m_requestLpg) {
+		// a manual switch back to petrol ramps out; faults, stop and sync loss above and below stay immediate
+		const bool rampOut = config->lpgSmoothSwitchEnabled && turning
+			&& (m_state == LpgState::Switching || m_state == LpgState::Active || m_state == LpgState::SwitchingToPetrol);
+		if (rampOut) {
+			m_waitReason = LpgWaitReason::PetrolRequested;
+			if (m_state != LpgState::SwitchingToPetrol) {
+				startRamp(m_effectiveShare);
+				setState(LpgState::SwitchingToPetrol, nowNt);
+			}
+			const LpgFault fault = checkSafety(nowNt, /*checkLowPressure*/ true);
+			if (fault != LpgFault::None) {
+				enterFallback(fault, nowNt);
+				return;
+			}
+			advanceRamp(+1);
+			if (m_rampShare >= 1) {
+				resetSequence();
+				setState(LpgState::Off, nowNt);
+			}
+			return;
+		}
 		if (m_state != LpgState::Off) {
 			resetSequence();
 		}
@@ -671,10 +856,18 @@ void LpgController::updateStateMachine(efitick_t nowNt) {
 				return;
 			}
 			m_switchStartRevolution = getLpgRevolutionCounter();
+			if (config->lpgSmoothSwitchEnabled) {
+				startRamp(1);
+			}
 			setState(LpgState::Switching, nowNt);
 		}
 		return;
 	}
+	case LpgState::SwitchingToPetrol:
+		// LPG requested again during the ramp out: ramp back in from the current share
+		m_switchStartRevolution = getLpgRevolutionCounter();
+		setState(LpgState::Switching, nowNt);
+		return;
 	case LpgState::Switching: {
 		m_waitReason = LpgWaitReason::None;
 		const LpgFault fault = checkSafety(nowNt, /*checkLowPressure*/ true);
@@ -682,6 +875,18 @@ void LpgController::updateStateMachine(efitick_t nowNt) {
 			enterFallback(fault, nowNt);
 			return;
 		}
+		if (config->lpgSmoothSwitchEnabled) {
+			if (!m_rampActive) {
+				startRamp(1);
+			}
+			advanceRamp(-1);
+			if (m_rampShare <= m_targetShare) {
+				m_rampActive = false;
+				setState(LpgState::Active, nowNt);
+			}
+			return;
+		}
+		m_rampActive = false;
 		const uint32_t delayCycles = std::max<uint32_t>(1, config->lpgCylinderSwitchDelayCycles);
 		const uint32_t lastSwitchCycle = (engineConfiguration->cylindersCount - 1) * delayCycles;
 		if (getEngineCyclesSinceSwitchStart() >= lastSwitchCycle + config->lpgOverlapCycles) {
@@ -705,7 +910,10 @@ void LpgController::updateStateMachine(efitick_t nowNt) {
 void LpgController::updateCylinderModes() {
 	const size_t cylinders = engineConfiguration->cylindersCount;
 
-	if (m_state == LpgState::Active || (m_state == LpgState::EmergencyStart && isEngineTurning())) {
+	const bool allBlending = m_state == LpgState::Active || m_state == LpgState::SwitchingToPetrol
+		|| (m_state == LpgState::Switching && m_rampActive)
+		|| (m_state == LpgState::EmergencyStart && isEngineTurning());
+	if (allBlending) {
 		for (size_t i = 0; i < MAX_CYLINDER_COUNT; i++) {
 			m_cylinderMode[i] = i < cylinders ? LpgCylinderMode::Lpg : LpgCylinderMode::Petrol;
 		}
@@ -746,6 +954,7 @@ void LpgController::updateOutputs(efitick_t nowNt) {
 		case LpgState::ValvePriming:
 		case LpgState::Switching:
 		case LpgState::Active:
+		case LpgState::SwitchingToPetrol:
 			valveCommand = turning;
 			break;
 		case LpgState::EmergencyStart:
@@ -776,7 +985,8 @@ void LpgController::updateOutputs(efitick_t nowNt) {
 		} else if (m_state == LpgState::Active) {
 			led = true;
 		} else if (m_state == LpgState::WaitConditions || m_state == LpgState::ValvePriming
-				|| m_state == LpgState::Switching || m_state == LpgState::EmergencyStart) {
+				|| m_state == LpgState::Switching || m_state == LpgState::EmergencyStart
+				|| m_state == LpgState::SwitchingToPetrol) {
 			led = slowBlink;
 		}
 	}
@@ -831,6 +1041,9 @@ void LpgController::publish(efitick_t nowNt) {
 	lpgReducerTemp = finiteOrZero(m_reducerTempC);
 	lpgTankLevel = finiteOrZero(m_tankLevelFiltered);
 	lpgFuelFraction = m_fuelFraction;
+	lpgTransitionActive = m_rampActive;
+	lpgRampPetrolSharePct = m_rampActive ? 100 * m_rampShare : 0;
+	lpgBlendOverrideActive = config->lpgBlendOverrideEnable;
 	lpgLtftLearning = m_ltft.isLearning();
 	lpgTimeSinceStart = m_wasRunning ? std::min(6000.0f, m_runningTimer.getElapsedSeconds(nowNt)) : 0;
 	lpgStateTime = std::min(6000.0f, m_stateTimer.getElapsedSeconds(nowNt));
@@ -840,12 +1053,20 @@ bool LpgController::isLpgInjectionActive() const {
 	if (!engineConfiguration->lpgEnabled) {
 		return false;
 	}
-	return m_state == LpgState::Switching || m_state == LpgState::Active
+	return m_state == LpgState::Switching || m_state == LpgState::Active || m_state == LpgState::SwitchingToPetrol
 		|| (m_state == LpgState::EmergencyStart && isEngineTurning());
 }
 
 LpgCylinderMode LpgController::getCylinderMode(size_t cylinderNumber) const {
 	return cylinderNumber < MAX_CYLINDER_COUNT ? m_cylinderMode[cylinderNumber] : LpgCylinderMode::Petrol;
+}
+
+float LpgController::getCylinderPetrolShare(size_t cylinderNumber) const {
+	return cylinderNumber < MAX_CYLINDER_COUNT ? m_cylinderPetrolShare[cylinderNumber] : 1;
+}
+
+float LpgController::getCylinderLpgFraction(size_t cylinderNumber) const {
+	return cylinderNumber < MAX_CYLINDER_COUNT ? m_cylinderLpgFraction[cylinderNumber] : 0;
 }
 
 float LpgController::getCylinderLpgMass(size_t cylinderNumber) const {
@@ -861,7 +1082,8 @@ angle_t LpgController::getInjectionTimingOffset() const {
 }
 
 bool LpgController::allowPetrolLtftLearning() const {
-	return !isLpgInjectionActive();
+	// mixed exhaust would teach the petrol trims the LPG error
+	return !isLpgInjectionActive() || (m_allPetrol && !m_rampActive);
 }
 
 bool LpgController::canRunBenchTest() const {
@@ -873,7 +1095,8 @@ bool LpgController::canRunBenchTest() const {
 }
 
 float LpgController::getBaseIgnitionAdvance(float petrolAdvance, float rpm, float ignitionLoad) const {
-	if (!config->lpgUseIgnitionTable || !(m_fuelFraction > 0)) {
+	const float fraction = std::isfinite(m_ignitionFractionOverride) ? m_ignitionFractionOverride : m_fuelFraction;
+	if (!config->lpgUseIgnitionTable || !(fraction > 0)) {
 		return petrolAdvance;
 	}
 	const float lpgAdvance = interpolate3d(
@@ -881,7 +1104,7 @@ float LpgController::getBaseIgnitionAdvance(float petrolAdvance, float rpm, floa
 		config->ignitionLoadBins, ignitionLoad,
 		config->ignitionRpmBins, rpm
 	);
-	return petrolAdvance + (lpgAdvance - petrolAdvance) * m_fuelFraction;
+	return petrolAdvance + (lpgAdvance - petrolAdvance) * fraction;
 }
 
 float LpgController::getTargetLambda(float petrolLambda, float rpm, float lambdaLoad) const {
@@ -903,12 +1126,19 @@ float LpgController::updateFueling(float rpm, float fuelLoad, const InjectionMas
 	const size_t cylinders = engineConfiguration->cylindersCount;
 
 	if (!isLpgInjectionActive()) {
-		for (auto& mass : m_cylinderLpgMass) {
-			mass = 0;
+		for (size_t cylinder = 0; cylinder < MAX_CYLINDER_COUNT; cylinder++) {
+			m_cylinderLpgMass[cylinder] = 0;
+			m_cylinderPetrolShare[cylinder] = 1;
+			m_cylinderLpgFraction[cylinder] = 0;
+			m_cylinderAlternating[cylinder] = false;
 		}
 		m_fuelFraction = 0;
 		m_schedulingDuration = 0;
 		m_dutyCycleExceeded = false;
+		m_targetShare = 0;
+		m_effectiveShare = 1;
+		m_allPetrol = true;
+		m_activeBlendMode = LpgActiveBlendMode::PurePetrol;
 		lpgBlending = false;
 		lpgDutyCycleLimited = false;
 		lpgPulseWidth = 0;
@@ -916,7 +1146,13 @@ float LpgController::updateFueling(float rpm, float fuelLoad, const InjectionMas
 		lpgPetrolPulseWidth = 0;
 		lpgDutyCycle = 0;
 		lpgInjectionMass = 0;
-		lpgPetrolShare = 100;
+		lpgTargetPetrolSharePct = 100;
+		lpgEffectivePetrolSharePct = 100;
+		lpgPressureAdderPct = 0;
+		lpgDcRescueSharePct = 0;
+		lpgActiveBlendMode = static_cast<uint8_t>(m_activeBlendMode);
+		lpgFuelFlowGs = 0;
+		lpgPetrolBlendFlowGs = 0;
 		m_ltft.learn(stft, rpm, fuelLoad, false);
 		return 1;
 	}
@@ -954,75 +1190,145 @@ float LpgController::updateFueling(float rpm, float fuelLoad, const InjectionMas
 	}
 
 	const float cycleMs = getEngineCycleDuration(rpm);
-	const float fullDoseDc = cycleMs > 0 ? 100 * m_injector.getInjectionDuration(lpgUntrimmed, rpm) / cycleMs : 0;
 
-	float share = 0;
-	if (config->lpgUsePetrolShareTable && m_state == LpgState::Active) {
-		share = 0.01f * interpolate3d(
-			config->lpgPetrolShareTable,
-			config->lpgPetrolShareLoadBins, fuelLoad,
-			config->lpgPetrolShareRpmBins, rpm
-		);
-	}
-	m_dutyCycleExceeded = config->lpgMaxDutyCycle > 0 && fullDoseDc > config->lpgMaxDutyCycle;
-	lpgDutyCycleLimited = false;
-	if (m_dutyCycleExceeded) {
-		if (config->lpgDutyCycleAction == lpg_dc_action_e::AddPetrol) {
-			share = std::max(share, 1 - config->lpgMaxDutyCycle / fullDoseDc);
-			lpgDutyCycleLimited = true;
-		} else if (config->lpgDutyCycleAction == lpg_dc_action_e::WarnOnly) {
-			warning(ObdCode::CUSTOM_TOO_LONG_FUEL_INJECTION, "LPG duty cycle %.1f", fullDoseDc);
+	// petrol share request: map on the petrol VE axes plus the gas pressure adder, or the tuning override
+	const bool blendingState = m_state == LpgState::Active || m_state == LpgState::Switching
+		|| m_state == LpgState::SwitchingToPetrol;
+	const float pressureAdder = getPressurePetrolAdder();
+	float requestedShare = 0;
+	if (blendingState) {
+		if (config->lpgBlendOverrideEnable) {
+			requestedShare = 0.01f * config->lpgBlendOverridePct;
+		} else {
+			requestedShare = 0.01f * interpolate3d(
+				config->lpgPetrolShareTable,
+				config->veLoadBins, state.veTableYAxis,
+				config->veRpmBins, rpm
+			) + pressureAdder;
 		}
 	}
-	share = clampF(0, share, 1);
+	requestedShare = clampF(0, requestedShare, 1);
 
+	// full doses of each cylinder before the split
 	const float knockTrim = engine->module<KnockController>()->getFuelTrimMultiplier();
-	const float minPetrolBlendPw = config->lpgMinPetrolBlendPw;
-	float maxPetrolFactor = 0;
-	float lpgFactorSum = 0;
-	bool blending = false;
-	size_t referenceCylinder = 0;
-	float referenceMass = -1;
-
+	float lpgFull[MAX_CYLINDER_COUNT] = {};
+	float petrolFull[MAX_CYLINDER_COUNT] = {};
+	float maxLpgFull = 0;
 	for (size_t cylinder = 0; cylinder < cylinders; cylinder++) {
-		float petrolFactor = 1;
-		float lpgFactor = 0;
-		switch (m_cylinderMode[cylinder]) {
-		case LpgCylinderMode::Overlap:
-			lpgFactor = 1;
-			break;
-		case LpgCylinderMode::Lpg:
-			petrolFactor = share;
-			lpgFactor = 1 - share;
-			if (petrolFactor > 0) {
-				// a petrol pulse in the injector's non-linear region is worse than none
-				const float petrolPw = engine->module<InjectorModelPrimary>()->getInjectionDuration(state.injectionMass[cylinder] * petrolFactor);
-				if (petrolPw < minPetrolBlendPw) {
-					petrolFactor = 0;
-					lpgFactor = 1;
-				} else {
-					blending = true;
-				}
-			}
-			break;
-		case LpgCylinderMode::Petrol:
-		default:
-			break;
-		}
-
 		size_t bank = engineConfiguration->cylinderBankSelect[cylinder];
 		if (bank >= FT_BANK_COUNT) {
 			bank = 0;
 		}
 		const float cylinderTrim = 1 + 0.01f * config->lpgCylinderTrim[cylinder];
 		const float trim = stft.banks[bank] * m_ltft.getCorrection(bank, rpm, fuelLoad) * cylinderTrim * knockTrim;
+		lpgFull[cylinder] = lpgUntrimmed * trim;
+		petrolFull[cylinder] = state.injectionMass[cylinder];
+		maxLpgFull = std::max(maxLpgFull, lpgFull[cylinder]);
+	}
 
-		m_cylinderLpgMass[cylinder] = lpgUntrimmed * trim * lpgFactor;
-		state.injectionMass[cylinder] *= petrolFactor;
+	// proportional duty cycle rescue: only as much petrol as keeps the LPG pulse within the limit
+	float dcRequiredShare = 0;
+	if (config->lpgDutyCycleAction == lpg_dc_action_e::AddPetrol && config->lpgMaxDutyCycle > 0
+			&& cycleMs > 0 && maxLpgFull > 0) {
+		dcRequiredShare = 1 - getMaxLpgFractionForDuty(maxLpgFull, rpm, cycleMs);
+	}
+	// whole-cycle LPG pulses cannot get shorter, a duty cycle limited point always blends simultaneously
+	const bool dcLimited = dcRequiredShare > 0;
+	const float dcRescue = std::max(0.0f, dcRequiredShare - requestedShare);
+	m_targetShare = clampF(0, requestedShare + dcRescue, 1);
+	m_effectiveShare = m_rampActive ? std::max(m_targetShare, m_rampShare) : m_targetShare;
+
+	refreshSlotMap();
+	const bool sequentialPetrol = getCurrentInjectionMode() == IM_SEQUENTIAL;
+	const bool configAlternating = config->lpgBlendMode == lpg_blend_mode_e::Alternating;
+	const bool autoAlternating = config->lpgBelowMinPwStrategy == lpg_min_pw_strategy_e::AutoAlternating;
+	const float minPetrolBlendPw = config->lpgMinPetrolBlendPw;
+	float maxPetrolFactor = 0;
+	float lpgFractionSum = 0;
+	float petrolMassPerCycle = 0;
+	float lpgMassPerCycle = 0;
+	bool blending = false;
+	bool anyPetrol = false;
+	bool anyLpg = false;
+	bool anySimultaneous = false;
+	bool anyAlternating = false;
+	bool anyAutoAlternating = false;
+	bool pureLpg = true;
+	size_t referenceCylinder = 0;
+	float referenceMass = -1;
+
+	for (size_t cylinder = 0; cylinder < cylinders; cylinder++) {
+		const LpgCylinderMode mode = m_cylinderMode[cylinder];
+		float share = mode == LpgCylinderMode::Lpg ? m_effectiveShare : 1;
+		bool alternating = false;
+		bool belowMinPulse = false;
+		if (mode == LpgCylinderMode::Lpg && share > 0 && share < 1) {
+			if (configAlternating && sequentialPetrol && !dcLimited) {
+				alternating = true;
+			} else if (!dcLimited) {
+				// a petrol pulse in the injector's non-linear region is worse than none
+				const float petrolPw = engine->module<InjectorModelPrimary>()->getInjectionDuration(petrolFull[cylinder] * share);
+				if (petrolPw < minPetrolBlendPw) {
+					if (autoAlternating && sequentialPetrol) {
+						alternating = true;
+						belowMinPulse = true;
+					} else {
+						share = 0;
+					}
+				}
+			}
+		}
+
+		// factors per pulse and average shares of the full doses per cycle
+		float petrolFactor = 1;
+		float lpgFactor = 0;
+		float petrolAverage = 1;
+		float lpgAverage = 0;
+		float lpgFraction = 0;
+		switch (mode) {
+		case LpgCylinderMode::Overlap:
+			lpgFactor = 1;
+			lpgAverage = 1;
+			break;
+		case LpgCylinderMode::Lpg:
+			if (alternating) {
+				// [tag:lpg_alternating_blend] the injection events pick one full dose per charge
+				lpgFactor = 1;
+			} else {
+				petrolFactor = share;
+				lpgFactor = 1 - share;
+			}
+			petrolAverage = share;
+			lpgAverage = 1 - share;
+			lpgFraction = 1 - share;
+			break;
+		case LpgCylinderMode::Petrol:
+		default:
+			break;
+		}
+
+		m_cylinderPetrolShare[cylinder] = share;
+		m_cylinderAlternating[cylinder] = alternating;
+		m_cylinderLpgFraction[cylinder] = lpgFraction;
+		m_cylinderLpgMass[cylinder] = lpgFull[cylinder] * lpgFactor;
+		state.injectionMass[cylinder] = petrolFull[cylinder] * petrolFactor;
 
 		maxPetrolFactor = std::max(maxPetrolFactor, petrolFactor);
-		if (m_cylinderMode[cylinder] != LpgCylinderMode::Overlap) {
-			lpgFactorSum += lpgFactor;
+		lpgFractionSum += lpgFraction;
+		petrolMassPerCycle += petrolFull[cylinder] * petrolAverage;
+		lpgMassPerCycle += lpgFull[cylinder] * lpgAverage;
+		anyPetrol |= petrolAverage > 0;
+		anyLpg |= lpgAverage > 0;
+		pureLpg &= mode == LpgCylinderMode::Lpg && share <= 0;
+		if (mode == LpgCylinderMode::Overlap || (mode == LpgCylinderMode::Lpg && share > 0 && share < 1)) {
+			blending = true;
+			if (belowMinPulse) {
+				anyAutoAlternating = true;
+			} else if (alternating) {
+				anyAlternating = true;
+			} else {
+				anySimultaneous = true;
+			}
 		}
 		if (m_cylinderLpgMass[cylinder] > referenceMass) {
 			referenceMass = m_cylinderLpgMass[cylinder];
@@ -1031,12 +1337,29 @@ float LpgController::updateFueling(float rpm, float fuelLoad, const InjectionMas
 	}
 	for (size_t cylinder = cylinders; cylinder < MAX_CYLINDER_COUNT; cylinder++) {
 		m_cylinderLpgMass[cylinder] = 0;
+		m_cylinderAlternating[cylinder] = false;
 	}
 
-	m_fuelFraction = cylinders > 0 ? lpgFactorSum / cylinders : 0;
+	m_fuelFraction = cylinders > 0 ? lpgFractionSum / cylinders : 0;
+	m_allPetrol = !anyLpg;
+	if (anyAutoAlternating) {
+		m_activeBlendMode = LpgActiveBlendMode::AutoAlternating;
+	} else if (anyAlternating) {
+		m_activeBlendMode = LpgActiveBlendMode::Alternating;
+	} else if (anySimultaneous || (anyPetrol && anyLpg)) {
+		m_activeBlendMode = LpgActiveBlendMode::Simultaneous;
+	} else {
+		m_activeBlendMode = anyLpg ? LpgActiveBlendMode::PureLpg : LpgActiveBlendMode::PurePetrol;
+	}
 	lpgBlending = blending;
 
 	const LpgPulse pulse = m_injector.computePulse(m_cylinderLpgMass[referenceCylinder], rpm);
+	const float dutyCycle = cycleMs > 0 ? 100 * pulse.total / cycleMs : 0;
+	m_dutyCycleExceeded = config->lpgMaxDutyCycle > 0 && dutyCycle > config->lpgMaxDutyCycle;
+	if (m_dutyCycleExceeded && config->lpgDutyCycleAction == lpg_dc_action_e::WarnOnly) {
+		warning(ObdCode::CUSTOM_TOO_LONG_FUEL_INJECTION, "LPG duty cycle %.1f", dutyCycle);
+	}
+
 	m_schedulingDuration = pulse.total;
 	lpgPulseWidth = pulse.total;
 	lpgBasePulseWidth = pulse.basePw;
@@ -1045,13 +1368,21 @@ float LpgController::updateFueling(float rpm, float fuelLoad, const InjectionMas
 	lpgFlowRatio = m_injector.getFlowRatio();
 	lpgDeadTime = m_injector.getDeadTime();
 	lpgInjectionMass = m_cylinderLpgMass[referenceCylinder] * 1000;
-	lpgDutyCycle = cycleMs > 0 ? 100 * pulse.total / cycleMs : 0;
-	lpgPetrolShare = 100 * maxPetrolFactor;
+	lpgDutyCycle = dutyCycle;
+	lpgDutyCycleLimited = dcLimited;
+	lpgTargetPetrolSharePct = 100 * m_targetShare;
+	lpgEffectivePetrolSharePct = 100 * m_effectiveShare;
+	lpgPressureAdderPct = 100 * clampF(0, pressureAdder, 1);
+	lpgDcRescueSharePct = 100 * dcRescue;
+	lpgActiveBlendMode = static_cast<uint8_t>(m_activeBlendMode);
+	const float cyclesPerSecond = cycleMs > 0 ? 1000 / cycleMs : 0;
+	lpgFuelFlowGs = lpgMassPerCycle * cyclesPerSecond;
+	lpgPetrolBlendFlowGs = petrolMassPerCycle * cyclesPerSecond;
 	lpgPetrolPulseWidth = engine->module<InjectorModelPrimary>()->getInjectionDuration(state.injectionMass[referenceCylinder]);
 	lpgLtftCorrection = m_ltft.getCorrection(0, rpm, fuelLoad);
 
-	// learn only on settled, pure LPG operation
-	m_ltft.learn(stft, rpm, fuelLoad, m_state == LpgState::Active && maxPetrolFactor == 0 && !parts.isCranking);
+	// learn only on settled, pure LPG operation: mixed exhaust or a ramp would bias the trims
+	m_ltft.learn(stft, rpm, fuelLoad, m_state == LpgState::Active && !m_rampActive && pureLpg && !parts.isCranking);
 
 	return maxPetrolFactor;
 #else

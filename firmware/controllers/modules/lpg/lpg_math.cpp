@@ -123,3 +123,40 @@ float lpgGetAbsoluteGasPressure(float reading, uint8_t mode, float baroKpa, floa
 		return reading;
 	}
 }
+
+float lpgBlendSlotPhase(size_t slot, size_t cylinders) {
+	if (cylinders == 0 || slot >= cylinders) {
+		return 0;
+	}
+	size_t k;
+	if (cylinders % 2 == 0) {
+		// neighbours in firing order sit half a period apart: 0, 1/2, 1/N, 1/2 + 1/N, ...
+		k = slot / 2 + (slot % 2) * (cylinders / 2);
+	} else {
+		k = (slot * ((cylinders + 1) / 2)) % cylinders;
+	}
+	return (float)k / cylinders;
+}
+
+// shares such as 1/3 are not exact in float, the margin keeps whole windows exact
+static constexpr float LPG_SIGMA_DELTA_EPSILON = 1e-4f;
+
+void LpgSigmaDelta::reset(size_t slots) {
+	m_slots = slots < MAX_CYLINDER_COUNT ? slots : MAX_CYLINDER_COUNT;
+	for (size_t slot = 0; slot < MAX_CYLINDER_COUNT; slot++) {
+		m_acc[slot] = lpgBlendSlotPhase(slot, m_slots);
+	}
+}
+
+bool LpgSigmaDelta::step(size_t slot, float petrolShare) {
+	const float share = clampF(0, petrolShare, 1);
+	if (slot >= m_slots) {
+		return share >= 1;
+	}
+	m_acc[slot] += share;
+	if (m_acc[slot] >= 1 - LPG_SIGMA_DELTA_EPSILON) {
+		m_acc[slot] -= 1;
+		return true;
+	}
+	return false;
+}

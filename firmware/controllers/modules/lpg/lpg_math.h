@@ -100,3 +100,28 @@ private:
 
 // Converts the gas pressure sensor reading to absolute kPa, NAN if the needed reference is missing.
 float lpgGetAbsoluteGasPressure(float reading, uint8_t mode, float baroKpa, float mapKpa);
+
+// Initial accumulator phase of a firing order slot: k/N values ordered for maximum spread.
+float lpgBlendSlotPhase(size_t slot, size_t cylinders);
+
+/**
+ * [tag:lpg_alternating_blend] Per firing order slot sigma-delta modulator: each charge of a cylinder
+ * is either all petrol or all LPG, the petrol count converges to the requested share and the
+ * staggered start phases keep petrol charges spread over the firing order.
+ */
+class LpgSigmaDelta {
+public:
+	void reset(size_t slots);
+	// true when this charge of the slot gets petrol
+	bool step(size_t slot, float petrolShare);
+	size_t getSlots() const {
+		return m_slots;
+	}
+	float getAccumulator(size_t slot) const {
+		return slot < MAX_CYLINDER_COUNT ? m_acc[slot] : 0;
+	}
+
+private:
+	float m_acc[MAX_CYLINDER_COUNT] = {};
+	size_t m_slots = 0;
+};

@@ -51,10 +51,14 @@ private:
 	// Compute the injection start angle, compensating for injection duration and injection phase settings.
 	expected<float> computeInjectionAngle() const;
 
+	void onTriggerToothPetrol(efitick_t nowNt, float currentPhase, float nextPhase);
+
 	// [tag:lpg_fuel_split] the LPG pulse of this cylinder has its own start angle and is always sequential
 	bool m_hasLpgStartAngle = false;
 	// rotational idle decides once per petrol event, the LPG pulse follows that decision
 	bool m_rotationalIdleSkip = false;
+	// the LPG pulse of this cylinder comes before its petrol pulse in the cycle
+	bool m_lpgLeads = false;
 #ifdef MODULE_LPG
 	void updateLpgInjectionAngle();
 	expected<float> computeLpgInjectionAngle() const;

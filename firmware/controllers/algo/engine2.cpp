@@ -117,6 +117,22 @@ void EngineState::periodicFastCallback() {
 
 	float l_ignitionLoad = getIgnitionLoad();
 	engine->ignitionState.updateAdvanceCorrections(l_ignitionLoad);
+#ifdef MODULE_LPG
+	// [tag:lpg_cylinder_ignition] timing on the pure petrol and the pure LPG table: the final advance is
+	// linear in the base table value, so every per cylinder fuel mix is an interpolation of the two
+	auto& lpg = engine->module<LpgController>().unmock();
+	const bool lpgCylinderTiming = lpg.wantsPerCylinderTiming();
+	float lpgPetrolAdvance = 0;
+	float lpgGasAdvance = 0;
+	if (lpgCylinderTiming) {
+		lpg.setIgnitionFractionOverride(0);
+		lpgPetrolAdvance = engine->ignitionState.getWrappedAdvance(rpm, l_ignitionLoad);
+		lpg.setIgnitionFractionOverride(1);
+		lpgGasAdvance = engine->ignitionState.getWrappedAdvance(rpm, l_ignitionLoad);
+		lpg.setIgnitionFractionOverride(NAN);
+	}
+	angle_t cylinderTimingExtra[MAX_CYLINDER_COUNT] = {};
+#endif // MODULE_LPG
 	float baseAdvance = engine->ignitionState.getWrappedAdvance(rpm, l_ignitionLoad);
 	float corrections = engineConfiguration->timingMode == TM_DYNAMIC ?
 			// Pull any extra timing for knock retard
@@ -155,6 +171,9 @@ void EngineState::periodicFastCallback() {
 									// spark hardware latency correction, for implementation details see:
 									// https://github.com/rusefi/rusefi/issues/6832:
 									+ engine->ignitionState.getSparkHardwareLatencyCorrection();
+#ifdef MODULE_LPG
+		cylinderTimingExtra[cylinderIndex] = cylinderIgnitionAdvance - correctedIgnitionAdvance;
+#endif // MODULE_LPG
 		wrapAngle(cylinderIgnitionAdvance, "EngineState::periodicFastCallback", ObdCode::CUSTOM_ERR_ADCANCE_CALC_ANGLE);
 		// todo: is it OK to apply cylinder trim with FIXED timing?
 		timingAdvance[cylinderIndex] = cylinderIgnitionAdvance;
@@ -170,6 +189,24 @@ void EngineState::periodicFastCallback() {
 			engineConfiguration->enableStagedInjection
 			? engine->module<InjectorModelSecondary>()->getInjectionDuration(stage2InjectionMass * petrolFactor)
 			: 0;
+	}
+
+	if (lpgCylinderTiming) {
+		auto unwrapAdvance = [](angle_t advance) {
+			return advance > 360 ? advance - 720 : advance;
+		};
+		const angle_t petrolCorrected = unwrapAdvance(lpgPetrolAdvance) + corrections;
+		const angle_t gasCorrected = unwrapAdvance(lpgGasAdvance) + corrections;
+		for (size_t cylinderIndex = 0; cylinderIndex < engineConfiguration->cylindersCount; cylinderIndex++) {
+			angle_t petrolTiming = petrolCorrected + cylinderTimingExtra[cylinderIndex];
+			angle_t gasTiming = gasCorrected + cylinderTimingExtra[cylinderIndex];
+			angle_t blendedTiming = petrolTiming + (gasTiming - petrolTiming) * lpg.getCylinderLpgFraction(cylinderIndex);
+			wrapAngle(petrolTiming, "lpgPetrolTiming", ObdCode::CUSTOM_ERR_ADCANCE_CALC_ANGLE);
+			wrapAngle(gasTiming, "lpgGasTiming", ObdCode::CUSTOM_ERR_ADCANCE_CALC_ANGLE);
+			wrapAngle(blendedTiming, "lpgBlendedTiming", ObdCode::CUSTOM_ERR_ADCANCE_CALC_ANGLE);
+			lpg.setCylinderSparkAdvance(cylinderIndex, petrolTiming, gasTiming);
+			timingAdvance[cylinderIndex] = blendedTiming;
+		}
 	}
 #endif // MODULE_LPG
 

@@ -253,6 +253,7 @@ TESTS_SRC_CPP = \
 	tests/lpg/test_lpg_logic.cpp \
 	tests/lpg/test_lpg_state_machine.cpp \
 	tests/lpg/test_lpg_fueling.cpp \
+	tests/lpg/test_lpg_blending.cpp \
 	tests/actuators/test_gppwm.cpp \
 	tests/actuators/test_idle_hardware.cpp \
 	tests/actuators/test_main_relay.cpp \

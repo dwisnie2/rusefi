@@ -48,9 +48,20 @@
 
 void InjectionEvent::onTriggerTooth(efitick_t nowNt, float currentPhase, float nextPhase) {
 #ifdef MODULE_LPG
-	onTriggerToothLpg(nowNt, currentPhase, nextPhase);
+	// both pulses of a charge may fall in one tooth: the leading one decides the alternating blend
+	if (m_lpgLeads) {
+		onTriggerToothLpg(nowNt, currentPhase, nextPhase);
+	}
+	onTriggerToothPetrol(nowNt, currentPhase, nextPhase);
+	if (!m_lpgLeads) {
+		onTriggerToothLpg(nowNt, currentPhase, nextPhase);
+	}
+#else
+	onTriggerToothPetrol(nowNt, currentPhase, nextPhase);
 #endif // MODULE_LPG
+}
 
+void InjectionEvent::onTriggerToothPetrol(efitick_t nowNt, float currentPhase, float nextPhase) {
 	auto eventAngle = injectionStartAngle;
 
 	// Determine whether our angle is going to happen before (or near) the next tooth
@@ -64,6 +75,20 @@ void InjectionEvent::onTriggerTooth(efitick_t nowNt, float currentPhase, float n
 		return;
 	}
 #endif // ROTATIONAL_IDLE_CONTROLLER
+
+#ifdef MODULE_LPG
+	{
+		auto& lpg = engine->module<LpgController>().unmock();
+		if (lpg.isCylinderAlternating(cylinderNumber)) {
+			// [tag:lpg_alternating_blend] this charge gets either the whole petrol or the whole LPG dose
+			const bool petrolCharge = m_injectionMode == IM_SEQUENTIAL
+				&& lpg.takeInjectionFuelDecision(cylinderNumber, /*leader*/ !m_lpgLeads);
+			if (!petrolCharge) {
+				return;
+			}
+		}
+	}
+#endif // MODULE_LPG
 
 	// Select fuel mass from the correct cylinder
 	auto injectionMassGrams = getEngineState()->injectionMass[this->cylinderNumber];
@@ -205,10 +230,21 @@ void InjectionEvent::onTriggerToothLpg(efitick_t nowNt, float currentPhase, floa
 	if (!m_hasLpgStartAngle || !isPhaseInRange(lpgStartAngle, currentPhase, nextPhase)) {
 		return;
 	}
+	if (m_rotationalIdleSkip) {
+		return;
+	}
 
 	auto& lpg = engine->module<LpgController>().unmock();
+	if (lpg.isCylinderAlternating(cylinderNumber)) {
+		// a petrol event that is not sequential cannot skip a single cylinder, LPG carries the charge
+		const bool petrolCharge = m_injectionMode == IM_SEQUENTIAL
+			&& lpg.takeInjectionFuelDecision(cylinderNumber, /*leader*/ m_lpgLeads);
+		if (petrolCharge) {
+			return;
+		}
+	}
 	float massGrams = lpg.getCylinderLpgMass(cylinderNumber);
-	if (!(massGrams > 0) || m_rotationalIdleSkip) {
+	if (!(massGrams > 0)) {
 		return;
 	}
 

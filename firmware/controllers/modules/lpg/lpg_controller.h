@@ -26,6 +26,8 @@ enum class LpgState : uint8_t {
 	Active = 4,
 	EmergencyFallback = 5,
 	EmergencyStart = 6,
+	// smooth ramp back to petrol, valves close once the petrol share reaches 100%
+	SwitchingToPetrol = 7,
 };
 
 // published as lpgFaultReason, latched by EmergencyFallback
@@ -67,6 +69,16 @@ enum class LpgCylinderMode : uint8_t {
 	Lpg,
 };
 
+// published as lpgActiveBlendMode
+enum class LpgActiveBlendMode : uint8_t {
+	PurePetrol = 0,
+	PureLpg = 1,
+	Alternating = 2,
+	Simultaneous = 3,
+	// simultaneous mode whose petrol pulse would be too short, delivered as whole petrol cycles
+	AutoAlternating = 4,
+};
+
 class LpgController : public EngineModule, public lpg_state_s {
 public:
 	void setDefaultConfiguration() override;
@@ -87,6 +99,10 @@ public:
 
 	// grams for the next LPG pulse of this cylinder, 0 when the cylinder is on petrol
 	float getCylinderLpgMass(size_t cylinderNumber) const;
+	// petrol share of this cylinder's fuel, 0..1
+	float getCylinderPetrolShare(size_t cylinderNumber) const;
+	// LPG share of this cylinder's fuel used for ignition blending, 0..1
+	float getCylinderLpgFraction(size_t cylinderNumber) const;
 	float getLpgInjectionDuration(float massGrams) const;
 	float getLpgSchedulingDuration() const {
 		return m_schedulingDuration;
@@ -101,6 +117,41 @@ public:
 	float getBaseIgnitionAdvance(float petrolAdvance, float rpm, float ignitionLoad) const;
 	float getTargetLambda(float petrolLambda, float rpm, float lambdaLoad) const;
 	bool allowPetrolLtftLearning() const;
+
+	// petrol shares 0..1
+	float getTargetPetrolShare() const {
+		return m_targetShare;
+	}
+	float getEffectivePetrolShare() const {
+		return m_effectiveShare;
+	}
+	bool isTransitionActive() const {
+		return m_rampActive;
+	}
+	float getRampPetrolShare() const {
+		return m_rampShare;
+	}
+	LpgActiveBlendMode getActiveBlendMode() const {
+		return m_activeBlendMode;
+	}
+
+	// [tag:lpg_alternating_blend] whole-cycle fuel selection of one cylinder
+	bool isCylinderAlternating(size_t cylinderNumber) const;
+	// decision for the next charge, taken when its spark is planned; true = petrol
+	bool takeSparkFuelDecision(size_t cylinderNumber);
+	// the first injection event of a charge (leader) consumes the spark decision or decides itself
+	bool takeInjectionFuelDecision(size_t cylinderNumber, bool leader);
+
+	// [tag:lpg_cylinder_ignition] per cylinder timing on the petrol and the LPG ignition table
+	bool wantsPerCylinderTiming() const;
+	// NAN restores the fuel fraction, see getBaseIgnitionAdvance()
+	void setIgnitionFractionOverride(float lpgFraction) {
+		m_ignitionFractionOverride = lpgFraction;
+	}
+	void setCylinderSparkAdvance(size_t cylinderNumber, angle_t petrolAdvance, angle_t lpgAdvance);
+	angle_t getCylinderSparkAdvance(size_t cylinderNumber, bool petrol) const;
+	// advance of the charge being planned: picks the table of the fuel this cylinder gets in alternating mode
+	angle_t getSparkAdvance(size_t cylinderNumber, angle_t blendedAdvance);
 
 	LpgState getState() const {
 		return m_state;
@@ -151,6 +202,14 @@ private:
 	float getValveLeadMs() const;
 	uint32_t getLpgRevolutionCounter() const;
 	uint32_t getEngineCyclesSinceSwitchStart() const;
+	void startRamp(float petrolShare);
+	// moves the ramp towards 100% (+1) or 0% (-1) petrol by the engine cycles since the last call
+	void advanceRamp(float direction);
+	float getPressurePetrolAdder() const;
+	float getMaxLpgFractionForDuty(float fullMass, float rpm, float cycleMs) const;
+	void resetBlendDecisions();
+	void refreshSlotMap();
+	bool stepBlend(size_t cylinderNumber);
 
 	LpgState m_state = LpgState::Off;
 	LpgFault m_fault = LpgFault::None;
@@ -194,8 +253,31 @@ private:
 
 	LpgCylinderMode m_cylinderMode[MAX_CYLINDER_COUNT] = {};
 	float m_cylinderLpgMass[MAX_CYLINDER_COUNT] = {};
+	float m_cylinderPetrolShare[MAX_CYLINDER_COUNT] = {};
+	float m_cylinderLpgFraction[MAX_CYLINDER_COUNT] = {};
+	bool m_cylinderAlternating[MAX_CYLINDER_COUNT] = {};
 	float m_fuelFraction = 0;
 	float m_schedulingDuration = 0;
+
+	float m_targetShare = 0;
+	float m_effectiveShare = 1;
+	bool m_allPetrol = true;
+	LpgActiveBlendMode m_activeBlendMode = LpgActiveBlendMode::PurePetrol;
+
+	bool m_rampActive = false;
+	float m_rampShare = 1;
+	uint32_t m_rampLastRevolution = 0;
+
+	LpgSigmaDelta m_blend;
+	uint8_t m_slotOfCylinder[MAX_CYLINDER_COUNT] = {};
+	bool m_decisionPending[MAX_CYLINDER_COUNT] = {};
+	bool m_pendingPetrol[MAX_CYLINDER_COUNT] = {};
+	bool m_chargePetrol[MAX_CYLINDER_COUNT] = {};
+
+	float m_ignitionFractionOverride = NAN;
+	angle_t m_sparkAdvancePetrol[MAX_CYLINDER_COUNT] = {};
+	angle_t m_sparkAdvanceLpg[MAX_CYLINDER_COUNT] = {};
+	bool m_sparkAdvanceValid = false;
 
 	LpgInjectorModel m_injector;
 	LpgLtft m_ltft;

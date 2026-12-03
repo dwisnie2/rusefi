@@ -18,10 +18,13 @@ struct_no_prefix lpg_state_s
 	bit lpgBlending;petrol blend active
 	bit lpgSwitchPressed;button pressed
 	bit lpgDutyCycleLimited;duty cycle limited
-	uint8_t lpgState;state;"", 1, 0, 0, 6, 0, "LPG"
+	bit lpgTransitionActive;smooth switch ramp
+	bit lpgBlendOverrideActive;blend override active
+	uint8_t lpgState;state;"", 1, 0, 0, 7, 0, "LPG"
 	uint8_t lpgWaitReason;wait reason;"", 1, 0, 0, 20, 0, "LPG"
 	uint8_t lpgFaultReason;fault reason;"", 1, 0, 0, 20, 0, "LPG"
 	uint8_t lpgSwitchedCylinders;cylinders on LPG;"", 1, 0, 0, 12, 0, "LPG"
+	uint8_t lpgActiveBlendMode;blend mode;"", 1, 0, 0, 4, 0, "LPG"
 	int16_t autoscale lpgGasPressure;gas pressure absolute;"kPa", 0.1, 0, 0, 1000, 1, "LPG"
 	int16_t autoscale lpgManifoldPressure;manifold pressure;"kPa", 0.1, 0, 0, 400, 1, "LPG"
 	int16_t autoscale lpgDeltaP;differential pressure;"kPa", 0.1, 0, -100, 500, 1, "LPG"
@@ -39,7 +42,13 @@ struct_no_prefix lpg_state_s
 	uint16_t autoscale lpgFlowRatio;flow ratio;"mult", 0.001, 0, 0, 3, 3, "LPG"
 	uint16_t autoscale lpgMassRatio;LPG to petrol mass ratio;"mult", 0.001, 0, 0, 3, 3, "LPG"
 	uint16_t autoscale lpgFuelFraction;LPG fuel fraction;"", 0.001, 0, 0, 1, 3, "LPG"
-	uint16_t autoscale lpgPetrolShare;petrol share;"%", 0.01, 0, 0, 100, 1, "LPG"
+	uint16_t autoscale lpgTargetPetrolSharePct;target petrol share;"%", 0.01, 0, 0, 100, 1, "LPG"
+	uint16_t autoscale lpgEffectivePetrolSharePct;effective petrol share;"%", 0.01, 0, 0, 100, 1, "LPG"
+	uint16_t autoscale lpgRampPetrolSharePct;ramp petrol share;"%", 0.01, 0, 0, 100, 1, "LPG"
+	uint16_t autoscale lpgPressureAdderPct;pressure petrol adder;"%", 0.01, 0, 0, 100, 1, "LPG"
+	uint16_t autoscale lpgDcRescueSharePct;DC rescue petrol share;"%", 0.01, 0, 0, 100, 1, "LPG"
+	float lpgFuelFlowGs;LPG mass flow;"g/s", 1, 0, 0, 100, 3, "LPG"
+	float lpgPetrolBlendFlowGs;petrol blend mass flow;"g/s", 1, 0, 0, 100, 3, "LPG"
 	uint16_t autoscale lpgLtftCorrection;LTFT correction;"mult", 0.001, 0, 0, 2, 3, "LPG"
 	float lpgInjectionMass;LPG injection mass;"mg", 1, 0, 0, 1000, 3, "LPG"
 	uint16_t autoscale lpgTimeSinceStart;running time;"s", 0.1, 0, 0, 6000, 1, "LPG"

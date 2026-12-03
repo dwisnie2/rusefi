@@ -138,7 +138,6 @@ TEST(LpgFueling, PetrolShareAndMinimumPetrolBlendPulse) {
 	bringLpgToActive();
 	engine->fuelComputer.stoichiometricRatio = 15.5f;
 	config->lpgStoichRatio = 15.5f;
-	config->lpgUsePetrolShareTable = true;
 	setTable(config->lpgPetrolShareTable, 20.0f);
 	config->lpgMinPetrolBlendPw = 1.5f;
 

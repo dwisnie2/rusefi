@@ -7,6 +7,7 @@ MODULES_INC += $(PROJECT_DIR)/controllers/modules/stubs
 MODULE_CHECK_ENGINE_LIGHT ?= yes
 MODULE_MIL ?= yes
 MODULE_DTC_MANAGER ?= yes
+MODULE_LPG ?= yes
 
 ifeq ($(MODULE_MIL),yes)
 ifneq ($(MODULE_CHECK_ENGINE_LIGHT),yes)

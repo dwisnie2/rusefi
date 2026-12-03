@@ -149,7 +149,7 @@ private:
 	bool hasCriticalSensorFault() const;
 	bool isEngineTurning() const;
 	float getValveLeadMs() const;
-	uint32_t getRevolutionCounter() const;
+	uint32_t getLpgRevolutionCounter() const;
 	uint32_t getEngineCyclesSinceSwitchStart() const;
 
 	LpgState m_state = LpgState::Off;

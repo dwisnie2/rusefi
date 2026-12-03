@@ -303,7 +303,7 @@ float LpgController::getValveLeadMs() const {
 	return isBrainPinValid(engineConfiguration->lpgTankValvePin) ? (float)config->lpgTankValveLead : 0;
 }
 
-uint32_t LpgController::getRevolutionCounter() const {
+uint32_t LpgController::getLpgRevolutionCounter() const {
 #if EFI_UNIT_TEST
 	if (m_useTestRevolutionCounter) {
 		return m_testRevolutionCounter;
@@ -317,7 +317,7 @@ uint32_t LpgController::getRevolutionCounter() const {
 }
 
 uint32_t LpgController::getEngineCyclesSinceSwitchStart() const {
-	uint32_t revolutions = getRevolutionCounter() - m_switchStartRevolution;
+	uint32_t revolutions = getLpgRevolutionCounter() - m_switchStartRevolution;
 	uint32_t revolutionsPerCycle = engine->engineState.engineCycle > 360 ? 2 : 1;
 	return revolutions / revolutionsPerCycle;
 }
@@ -666,7 +666,7 @@ void LpgController::updateStateMachine(efitick_t nowNt) {
 				enterFallback(LpgFault::PrimingPressure, nowNt);
 				return;
 			}
-			m_switchStartRevolution = getRevolutionCounter();
+			m_switchStartRevolution = getLpgRevolutionCounter();
 			setState(LpgState::Switching, nowNt);
 		}
 		return;

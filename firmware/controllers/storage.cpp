@@ -134,6 +134,10 @@ static bool storageWriteID(uint32_t id) {
 		// false keeps the request pending so it is retried, see storageTryWriteID()
 		return engine->module<LongTermFuelTrim>()->store();
 #endif
+#ifdef MODULE_LPG
+	} else if (id == EFI_LPG_LTFT_RECORD_ID) {
+		return engine->module<LpgController>()->getLtft().store();
+#endif
 	} else if (id == EFI_SECOND_TABLES_RECORD_ID) {
 		burnExtraFlashPage(EFI_SECOND_TABLES_RECORD_ID);
 		return true;
@@ -161,6 +165,11 @@ static bool storageReadID(uint32_t id) {
 #if EFI_LTFT_CONTROL
 	} else if (id == EFI_LTFT_RECORD_ID) {
 		engine->module<LongTermFuelTrim>()->load();
+		return true;
+#endif
+#ifdef MODULE_LPG
+	} else if (id == EFI_LPG_LTFT_RECORD_ID) {
+		engine->module<LpgController>()->getLtft().load();
 		return true;
 #endif
 	} else if (id == EFI_SECOND_TABLES_RECORD_ID) {
@@ -351,7 +360,7 @@ static bool storageTryWriteID(StorageItemId id) {
 	// backoff moved retries past HighRevTest's settling period into its assertion window, where
 	// flash erase stalls execution and drops RPM to zero (#10186). Validation failures also occur
 	// on master; delaying settings retries exposed this timing issue. Limit the new policy to LTFT.
-	if (id != EFI_LTFT_RECORD_ID) {
+	if (id != EFI_LTFT_RECORD_ID && id != EFI_LPG_LTFT_RECORD_ID) {
 		return storageWriteID(id);
 	}
 
@@ -372,7 +381,7 @@ static bool storageTryWriteID(StorageItemId id) {
 }
 
 static bool storageWriteBackoffActive(StorageItemId id) {
-	return (id == EFI_LTFT_RECORD_ID) && (writeFailCount[id] != 0) && (!writeRetryTimer[id].hasElapsedMs(STORAGE_WRITE_RETRY_MS));
+	return (id == EFI_LTFT_RECORD_ID || id == EFI_LPG_LTFT_RECORD_ID) && (writeFailCount[id] != 0) && (!writeRetryTimer[id].hasElapsedMs(STORAGE_WRITE_RETRY_MS));
 }
 
 static bool tryWriteValidatedTune(StorageItemId id) {

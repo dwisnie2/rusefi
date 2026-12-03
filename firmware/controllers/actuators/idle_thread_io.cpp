@@ -69,6 +69,9 @@ void startSwitchPins() {
 	startInputPinIfValid("Ignition Switch", engineConfiguration->ignitionKeyDigitalPin, engineConfiguration->ignitionKeyDigitalPinMode);
 	startInputPinIfValid("Torque Reduction Button", engineConfiguration->torqueReductionTriggerPin, engineConfiguration->torqueReductionTriggerPinMode);
 	startInputPinIfValid("Nitrous Button", engineConfiguration->nitrousControlTriggerPin, engineConfiguration->nitrousControlTriggerPinMode);
+#ifdef MODULE_LPG
+	startInputPinIfValid("LPG Switch", engineConfiguration->lpgSwitchPin, engineConfiguration->lpgSwitchPinMode);
+#endif // MODULE_LPG
 #endif /* EFI_PROD_CODE */
 }
 
@@ -84,6 +87,9 @@ void stopSwitchPins() {
 	brain_pin_markUnused(activeConfiguration.ignitionKeyDigitalPin);
 	brain_pin_markUnused(activeConfiguration.torqueReductionTriggerPin);
 	brain_pin_markUnused(activeConfiguration.nitrousControlTriggerPin);
+#ifdef MODULE_LPG
+	brain_pin_markUnused(activeConfiguration.lpgSwitchPin);
+#endif // MODULE_LPG
 }
 
 #if ! EFI_UNIT_TEST

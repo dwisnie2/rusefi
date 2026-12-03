@@ -28,5 +28,9 @@ MILController,
 DtcManagerModule,
 #endif
 
+#ifdef MODULE_LPG
+LpgController,
+#endif
+
 // Board-specific extra module types appended to Engine::engineModules
 #include "board_modules_list.h"

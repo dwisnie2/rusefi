@@ -8,6 +8,9 @@
 #include "cli_registry.h"
 #include "io_pins.h"
 #include "lua_hooks.h"
+#ifdef MODULE_LPG
+#include "lpg_sensors.h"
+#endif
 
 static void initSensorCli();
 
@@ -117,6 +120,9 @@ static void sensorStartUpOrReconfiguration(bool isFirstTime) {
 	initRangeSensors();
 #endif
 	initFlexSensor(isFirstTime);
+#ifdef MODULE_LPG
+	initLpgSensors();
+#endif
 }
 
 // one-time start-up
@@ -175,6 +181,9 @@ void stopSensors() {
 	deinitMaf();
 	deinitInputShaftSpeedSensor();
 	deinitOutputShaftSpeedSensor();
+#ifdef MODULE_LPG
+	deinitLpgSensors();
+#endif
 	stopEgt();
 }
 

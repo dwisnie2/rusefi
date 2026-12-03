@@ -118,6 +118,17 @@ const fuel_pump_control_s* getLiveData(size_t) {
 }
 #endif
 
+#ifdef MODULE_LPG
+template<>
+const lpg_state_s* getLiveData(size_t) {
+#if EFI_ENGINE_CONTROL
+	return &engine->module<LpgController>().unmock();
+#else
+	return nullptr;
+#endif
+}
+#endif
+
 template<>
 const main_relay_s* getLiveData(size_t) {
 	return &engine->module<MainRelayController>().unmock();

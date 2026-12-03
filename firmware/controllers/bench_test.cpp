@@ -433,6 +433,32 @@ static void hdAcrBench(int index) {
 }
 #endif // EFI_HD_ACR
 
+#ifdef MODULE_LPG
+// LPG outputs are only exercised with the engine stopped, the controller owns them while running
+static bool isLpgBenchAllowed() {
+	if (!engine->module<LpgController>()->canRunBenchTest()) {
+		warning(ObdCode::CUSTOM_ERR_BENCH_PARAM, "LPG bench test requires stopped engine");
+		return false;
+	}
+	return true;
+}
+
+static void lpgOutputBench(OutputPin* pin) {
+	if (isLpgBenchAllowed()) {
+		pinbench(engineConfiguration->benchTestOnTime, engineConfiguration->benchTestOffTime, engineConfiguration->benchTestCount, pin);
+	}
+}
+
+// Bench output indices are human (1-based).
+static void lpgInjectorBench(size_t humanIndex) {
+	if (humanIndex < 1 || humanIndex > engineConfiguration->cylindersCount) {
+		efiPrintf("Invalid LPG injector index: %d", humanIndex);
+		return;
+	}
+	lpgOutputBench(&enginePins.injectorsLpg[humanIndex - 1]);
+}
+#endif // MODULE_LPG
+
 int luaCommandCounters[LUA_BUTTON_COUNT] = {};
 
 void handleBenchCategory(uint16_t index) {
@@ -550,6 +576,40 @@ void handleBenchCategory(uint16_t index) {
 	case BENCH_FAN_RELAY_2:
 		fan2Bench();
 		return;
+#ifdef MODULE_LPG
+	case BENCH_LPG_VALVE:
+		lpgOutputBench(&enginePins.lpgValve);
+		return;
+	case BENCH_LPG_TANK_VALVE:
+		lpgOutputBench(&enginePins.lpgTankValve);
+		return;
+	case BENCH_LPG_LED:
+		lpgOutputBench(&enginePins.lpgLed);
+		return;
+	case BENCH_LPG_BUZZER:
+		lpgOutputBench(&enginePins.lpgBuzzer);
+		return;
+	case BENCH_LPG_INJ_1:
+	case BENCH_LPG_INJ_2:
+	case BENCH_LPG_INJ_3:
+	case BENCH_LPG_INJ_4:
+	case BENCH_LPG_INJ_5:
+	case BENCH_LPG_INJ_6:
+	case BENCH_LPG_INJ_7:
+	case BENCH_LPG_INJ_8:
+	case BENCH_LPG_INJ_9:
+	case BENCH_LPG_INJ_10:
+	case BENCH_LPG_INJ_11:
+	case BENCH_LPG_INJ_12:
+		lpgInjectorBench(index - BENCH_LPG_INJ_1 + 1);
+		return;
+	case BENCH_LPG_LTFT_RESET:
+		engine->module<LpgController>()->getLtft().reset();
+		return;
+	case BENCH_LPG_LTFT_APPLY_TO_VE:
+		engine->module<LpgController>()->getLtft().applyToLpgVe();
+		return;
+#endif // MODULE_LPG
 	case BENCH_CANCEL:
 		cancelBenchTest();
 		return;

@@ -18,6 +18,9 @@
 #if MODULE_DTC_MANAGER
 #include "dtc_manager.h"
 #endif
+#ifdef MODULE_LPG
+#include "lpg_controller.h"
+#endif
 
 // Board-specific extra modules. Upstream ships an empty stub;
 // custom boards override this header via their include path.

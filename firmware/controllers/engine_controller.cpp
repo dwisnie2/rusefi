@@ -509,6 +509,9 @@ void commonInitEngineController() {
 #if EFI_LTFT_CONTROL
 	initLtft();
 #endif
+#ifdef MODULE_LPG
+	initLpg();
+#endif
 }
 
 bool validateBoardConfig() {

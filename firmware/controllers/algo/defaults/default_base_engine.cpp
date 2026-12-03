@@ -143,6 +143,10 @@ bool applyDefaultsOrFixAfterBurn(const engine_configuration_s* previousConfigura
     changed = true;
   }
 
+#ifdef MODULE_LPG
+  changed |= lpgApplyDefaultsOrFix();
+#endif
+
   if (engineConfiguration->engineShutDownPeriod == 0) {
     engineConfiguration->engineShutDownPeriod = 3;
     changed = true;

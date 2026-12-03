@@ -47,6 +47,10 @@
 #include "backup_ram.h"
 
 void InjectionEvent::onTriggerTooth(efitick_t nowNt, float currentPhase, float nextPhase) {
+#ifdef MODULE_LPG
+	onTriggerToothLpg(nowNt, currentPhase, nextPhase);
+#endif // MODULE_LPG
+
 	auto eventAngle = injectionStartAngle;
 
 	// Determine whether our angle is going to happen before (or near) the next tooth
@@ -55,7 +59,8 @@ void InjectionEvent::onTriggerTooth(efitick_t nowNt, float currentPhase, float n
 	}
 
 #if ROTATIONAL_IDLE_CONTROLLER
-	if (engine->rotationalIdleController.shouldSkipFuelRotationalIdle()) {
+	m_rotationalIdleSkip = engine->rotationalIdleController.shouldSkipFuelRotationalIdle();
+	if (m_rotationalIdleSkip) {
 		return;
 	}
 #endif // ROTATIONAL_IDLE_CONTROLLER
@@ -194,6 +199,46 @@ void InjectionEvent::onTriggerTooth(efitick_t nowNt, float currentPhase, float n
 			(unsigned)getRevolutionCounter());
 #endif /* EFI_DETAILED_LOGGING */
 }
+
+#ifdef MODULE_LPG
+void InjectionEvent::onTriggerToothLpg(efitick_t nowNt, float currentPhase, float nextPhase) {
+	if (!m_hasLpgStartAngle || !isPhaseInRange(lpgStartAngle, currentPhase, nextPhase)) {
+		return;
+	}
+
+	auto& lpg = engine->module<LpgController>().unmock();
+	float massGrams = lpg.getCylinderLpgMass(cylinderNumber);
+	if (!(massGrams > 0) || m_rotationalIdleSkip) {
+		return;
+	}
+
+	// gas does not wet the port; a configurable share of the petrol film model can still be applied
+	const float wallWettingScale = config->lpgWallWettingScale;
+	if (wallWettingScale > 0) {
+		massGrams += wallWettingScale * (lpgWallFuel.adjust(massGrams) - massGrams);
+	}
+
+	const floatms_t durationMs = lpg.getLpgInjectionDuration(massGrams);
+	if (std::isnan(durationMs) || durationMs < MIN_INJECTION_DURATION_MS) {
+		return;
+	}
+
+	// LPG injectors are always sequential: only this cylinder's injector, once per cycle
+	const InjectorContext ctx(1u << cylinderNumber, getIndex(), false);
+
+	float angleFromNow = lpgStartAngle - currentPhase;
+	if (angleFromNow < 0) {
+		angleFromNow += getEngineState()->engineCycle;
+	}
+
+	efitick_t startTime = getTimeAfterAngle(nowNt, angleFromNow);
+	TimedAction actions[2] = {
+			{startTime, action_s::make<startInjectionLpg>(ctx.raw)},
+			{startTime + US2NT((int)MS2US(durationMs)), action_s::make<endInjectionLpg>(ctx.raw)},
+	};
+	getScheduler()->scheduleTogether("lpg", actions, efi::size(actions));
+}
+#endif // MODULE_LPG
 
 static void handleFuel(efitick_t nowNt, float currentPhase, float nextPhase) {
 	ScopePerf perf(PE::HandleFuel);

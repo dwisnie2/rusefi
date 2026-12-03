@@ -31,7 +31,19 @@ float getCltFuelCorrection();
 angle_t getCltTimingCorrection();
 float getCrankingFuel(float baseFuel);
 float getCrankingFuel3(float baseFuel, uint32_t revolutionCounterSinceStart);
-float getInjectionMass(float rpm);
+
+// Petrol fuel mass before injector characterization, wall wetting and trims
+struct InjectionMassComponents {
+	// grams per cylinder per engine cycle, after DFCO
+	float cycleFuelMass = 0;
+	// share of the cycle mass delivered by one pulse in the current injection mode
+	float durationMultiplier = 1;
+	// acceleration enrichment, grams per pulse
+	float accelFuelMass = 0;
+	bool isCranking = false;
+};
+
+float getInjectionMass(float rpm, InjectionMassComponents* components = nullptr);
 percent_t getInjectorDutyCycle(float rpm);
 percent_t getInjectorDutyCycleStage2(float rpm);
 float getStage2InjectionFraction(float rpm, float fuelLoad);

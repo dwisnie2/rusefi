@@ -85,7 +85,8 @@ void EngineState::periodicFastCallback() {
 	auto tps = Sensor::get(SensorType::Tps1);
 	updateTChargeK(rpm, tps.value_or(0));
 
-	float untrimmedInjectionMass = getInjectionMass(rpm) * engine->engineState.lua.fuelMult + engine->engineState.lua.fuelAdd;
+	InjectionMassComponents massComponents;
+	float untrimmedInjectionMass = getInjectionMass(rpm, &massComponents) * engine->engineState.lua.fuelMult + engine->engineState.lua.fuelAdd;
 	float fuelLoad = getFuelingLoad();
 
 	auto clResult = engine->module<ShortTermFuelTrim>()->getCorrection(rpm, fuelLoad);
@@ -158,6 +159,19 @@ void EngineState::periodicFastCallback() {
 		// todo: is it OK to apply cylinder trim with FIXED timing?
 		timingAdvance[cylinderIndex] = cylinderIgnitionAdvance;
 	}
+
+#ifdef MODULE_LPG
+	// [tag:lpg_fuel_split] LPG takes its share out of the trimmed petrol masses; DFCO and limp cuts carry over
+	float petrolFactor = engine->module<LpgController>()->updateFueling(rpm, fuelLoad, massComponents,
+		engine->engineState.lua.fuelMult, engine->engineState.lua.fuelAdd, clResult);
+	if (petrolFactor < 1) {
+		engine->engineState.injectionDuration = engine->module<InjectorModelPrimary>()->getInjectionDuration(stage1InjectionMass * petrolFactor);
+		engine->engineState.injectionDurationStage2 =
+			engineConfiguration->enableStagedInjection
+			? engine->module<InjectorModelSecondary>()->getInjectionDuration(stage2InjectionMass * petrolFactor)
+			: 0;
+	}
+#endif // MODULE_LPG
 
 	shouldUpdateInjectionTiming = getInjectorDutyCycle(rpm) < 90;
 

@@ -78,6 +78,11 @@ float FuelComputer::getTargetLambda(float rpm, float load) const {
 		config->lambdaRpmBins, rpm
 	);
 
+#ifdef MODULE_LPG
+	// both fuels share one target: blend towards the LPG table by the share of LPG
+	target = engine->module<LpgController>()->getTargetLambda(target, rpm, load);
+#endif // MODULE_LPG
+
 	// Add any blends if configured
 	for (size_t i = 0; i < efi::size(config->targetAfrBlends); i++) {
 		auto result = calculateBlend(config->targetAfrBlends[i], rpm, load);

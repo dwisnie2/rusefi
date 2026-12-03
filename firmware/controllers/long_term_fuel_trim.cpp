@@ -135,6 +135,14 @@ void LongTermFuelTrim::learn(ClosedLoopFuelResult clResult, float rpm, float fue
 	}
 #endif // EFI_LAUNCH_CONTROL
 
+#ifdef MODULE_LPG
+	// lambda feedback while any cylinder burns LPG belongs to the LPG trim bank
+	if (!engine->module<LpgController>()->allowPetrolLtftLearning()) {
+		ltftLearning = false;
+		return;
+	}
+#endif // MODULE_LPG
+
 	// TODO: should we swap x and y here to keep aligned to wierd TS table definition?
 	// x - load, y - rpm
 	auto x = priv::getClosestBin(fuelLoad, config->veLoadBins);

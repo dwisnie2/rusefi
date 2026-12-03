@@ -325,7 +325,7 @@ float getCycleFuelMass(bool isCranking, float baseFuelMass) {
  * @returns	Mass of each individual fuel injection, in grams
  *     in case of single point injection mode the amount of fuel into all cylinders, otherwise the amount for one cylinder
  */
-float getInjectionMass(float rpm) {
+float getInjectionMass(float rpm, InjectionMassComponents* components) {
 	ScopePerf perf(PE::GetInjectionDuration);
 
 	// Always update base fuel - some cranking modes use it
@@ -391,6 +391,13 @@ float getInjectionMass(float rpm) {
 			// See error_handling.h for the diagnostic naming rule.
 			criticalError("Invalid Accel Enrichment Mode: %d", engineConfiguration->accelEnrichmentMode);
 			break;
+	}
+
+	if (components) {
+		components->cycleFuelMass = cycleFuelMass;
+		components->durationMultiplier = durationMultiplier;
+		components->accelFuelMass = tpsFuelMass;
+		components->isCranking = isCranking;
 	}
 
 	return injectionFuelMass + tpsFuelMass;

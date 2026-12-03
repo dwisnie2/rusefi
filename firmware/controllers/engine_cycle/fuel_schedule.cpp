@@ -52,6 +52,35 @@ void endInjectionStage2(scheduler_arg_t arg) {
 	}
 }
 
+void startInjectionLpg(scheduler_arg_t arg) {
+	const InjectorContext ctx(arg);
+	const auto nowNt = getTimeNowNt();
+	CylinderMask mask = ctx.outputsMask();
+	for (uint16_t i = 0; mask; mask >>= 1, i++) {
+		if (mask & 1u) {
+			enginePins.injectorsLpg[i].open(nowNt);
+		}
+	}
+}
+
+void endInjectionLpg(scheduler_arg_t arg) {
+	const InjectorContext ctx(arg);
+	const auto nowNt = getTimeNowNt();
+	CylinderMask mask = ctx.outputsMask();
+	for (uint16_t i = 0; mask; mask >>= 1, i++) {
+		if (mask & 1u) {
+			enginePins.injectorsLpg[i].close(nowNt);
+		}
+	}
+
+#if EFI_ENGINE_CONTROL
+	// with no petrol pulses endInjection() never runs, so refresh the angles here as well
+	if (ctx.eventIndex() < MAX_CYLINDER_COUNT) {
+		getFuelSchedule()->elements[ctx.eventIndex()].update();
+	}
+#endif
+}
+
 #if EFI_ENGINE_CONTROL
 
 CylinderMask InjectionEvent::calculateInjectorOutputMask() const {
@@ -183,6 +212,47 @@ bool InjectionEvent::updateInjectionAngle() {
 	}
 }
 
+#ifdef MODULE_LPG
+expected<float> InjectionEvent::computeLpgInjectionAngle() const {
+	floatus_t oneDegreeUs = getEngineRotationState()->getOneDegreeUs();
+	if (std::isnan(oneDegreeUs)) {
+		return unexpected;
+	}
+
+	float injectionOffset = getEngineState()->injectionOffset;
+	if (std::isnan(injectionOffset)) {
+		return unexpected;
+	}
+
+	const auto& lpg = engine->module<LpgController>().unmock();
+	// same Start/Center/End reference as petrol, using the LPG pulse width, plus the LPG phase offset
+	angle_t openingAngle = injectionOffset
+		- getInjectionAngleCorrection(lpg.getLpgSchedulingDuration(), oneDegreeUs)
+		+ lpg.getInjectionTimingOffset();
+	wrapAngle(openingAngle, "lpgAngle#1", ObdCode::CUSTOM_ERR_6555);
+
+	openingAngle += getPerCylinderFiringOrderOffset(ownIndex, cylinderNumber);
+	wrapAngle(openingAngle, "lpgAngle#2", ObdCode::CUSTOM_ERR_6555);
+
+	return openingAngle;
+}
+
+void InjectionEvent::updateLpgInjectionAngle() {
+	auto result = computeLpgInjectionAngle();
+	if (!result) {
+		return;
+	}
+
+	// keep the angle of the last real pulse, see updateInjectionAngle()
+	bool lockForHighDuty = !getEngineState()->shouldUpdateInjectionTiming;
+	bool noFuel = engine->module<LpgController>()->getLpgSchedulingDuration() < MIN_INJECTION_DURATION_MS;
+	if (!m_hasLpgStartAngle || !(lockForHighDuty || noFuel)) {
+		lpgStartAngle = result.Value;
+		m_hasLpgStartAngle = true;
+	}
+}
+#endif // MODULE_LPG
+
 /**
  * @returns false in case of error, true if success
  */
@@ -196,6 +266,10 @@ bool InjectionEvent::update() {
 	if (!updatedAngle) {
 		return false;
 	}
+
+#ifdef MODULE_LPG
+	updateLpgInjectionAngle();
+#endif // MODULE_LPG
 
 	injection_mode_e mode = getCurrentInjectionMode();
 	engine->outputChannels.currentInjectionMode = static_cast<uint8_t>(mode);

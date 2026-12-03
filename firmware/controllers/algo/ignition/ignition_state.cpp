@@ -79,6 +79,11 @@ angle_t getRunningAdvance(float rpm, float engineLoad) {
 	engine->engineState.isSecondIgnitionTableActive = secondIgnitionTableActive;
 #endif // EFI_PROD_CODE || EFI_UNIT_TEST
 
+#ifdef MODULE_LPG
+	// replaces only the base advance: knock, idle, CLT/IAT, limiter and launch corrections still apply
+	advanceAngle = engine->module<LpgController>()->getBaseIgnitionAdvance(advanceAngle, rpm, engineLoad);
+#endif // MODULE_LPG
+
   float vehicleSpeed = Sensor::getOrZero(SensorType::VehicleSpeed);
   float wheelSlip = Sensor::getOrZero(SensorType::WheelSlipRatio);
   engine->ignitionState.tractionAdvanceDrop = tcTimingDropTable.getValue(wheelSlip, vehicleSpeed);

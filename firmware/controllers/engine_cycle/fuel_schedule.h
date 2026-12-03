@@ -38,6 +38,7 @@ public:
 	// Work out the start angle from scratch at the next update
 	void forgetStartAngle() {
 		m_hasStartAngle = false;
+		m_hasLpgStartAngle = false;
 	}
 
 private:
@@ -49,6 +50,17 @@ private:
 
 	// Compute the injection start angle, compensating for injection duration and injection phase settings.
 	expected<float> computeInjectionAngle() const;
+
+	// [tag:lpg_fuel_split] the LPG pulse of this cylinder has its own start angle and is always sequential
+	bool m_hasLpgStartAngle = false;
+	// rotational idle decides once per petrol event, the LPG pulse follows that decision
+	bool m_rotationalIdleSkip = false;
+#ifdef MODULE_LPG
+	void updateLpgInjectionAngle();
+	expected<float> computeLpgInjectionAngle() const;
+	void onTriggerToothLpg(efitick_t nowNt, float currentPhase, float nextPhase);
+	WallFuel lpgWallFuel{};
+#endif // MODULE_LPG
 
 	/**
 	 * This is a performance optimization for IM_SIMULTANEOUS fuel strategy.
@@ -63,6 +75,7 @@ private:
 
 public:
 	float injectionStartAngle = 0;
+	float lpgStartAngle = 0;
 };
 
 // [tag:injection_action_snapshot] Every action carries the output selection made
@@ -92,6 +105,8 @@ static_assert(MAX_CYLINDER_COUNT <= 12);
 void startInjection(scheduler_arg_t arg);
 void endInjection(scheduler_arg_t arg);
 void endInjectionStage2(scheduler_arg_t arg);
+void startInjectionLpg(scheduler_arg_t arg);
+void endInjectionLpg(scheduler_arg_t arg);
 
 
 /**

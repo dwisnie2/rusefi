@@ -62,6 +62,14 @@ enum class LpgWaitReason : uint8_t {
 	NoOutputs = 12,
 };
 
+// published as lpgCond*, one per switching condition
+enum class LpgConditionStatus : uint8_t {
+	NotMet = 0,
+	Met = 1,
+	// threshold set to 0
+	NotChecked = 2,
+};
+
 enum class LpgCylinderMode : uint8_t {
 	Petrol,
 	// freshly switched cylinder, both fuels for lpgOverlapCycles
@@ -184,6 +192,7 @@ private:
 	void updateButton(efitick_t nowNt);
 	void updateStateMachine(efitick_t nowNt);
 	void updateCylinderModes();
+	void computeCylinderModes();
 	void updateOutputs(efitick_t nowNt);
 	void publish(efitick_t nowNt);
 
@@ -194,7 +203,8 @@ private:
 	void resetSequence();
 	void beep(uint8_t count, uint16_t onMs, uint16_t offMs, efitick_t nowNt);
 
-	LpgWaitReason checkSwitchConditions(efitick_t nowNt) const;
+	LpgWaitReason checkSwitchConditions() const;
+	void updateSwitchConditions(efitick_t nowNt);
 	LpgFault checkSafety(efitick_t nowNt, bool checkLowPressure);
 	bool hasOutputs() const;
 	bool hasCriticalSensorFault() const;

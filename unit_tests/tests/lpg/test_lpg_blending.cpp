@@ -549,6 +549,29 @@ TEST(LpgBlending, OverrideIsClearedAtIgnitionOff) {
 	EXPECT_FALSE(config->lpgBlendOverrideEnable);
 }
 
+TEST(LpgBlending, DebugCylinderGetsPetrolFuelAndTiming) {
+	EngineTestHelper eth(engine_type_e::TEST_ENGINE);
+	auto& lpg = getLpg();
+	bringLpgToActive();
+	config->lpgDebugCylinderFuel[2] = lpg_cylinder_fuel_e::Petrol;
+	lpgTick(5);
+	runBlendFueling();
+
+	EXPECT_FLOAT_EQ(BLEND_CYCLE_MASS, engine->engineState.injectionMass[2]);
+	EXPECT_FLOAT_EQ(0, lpg.getCylinderLpgMass(2));
+	EXPECT_FLOAT_EQ(1, lpg.getCylinderPetrolShare(2));
+	// the ignition blend follows the LPG fraction of the cylinder
+	EXPECT_FLOAT_EQ(0, lpg.getCylinderLpgFraction(2));
+	for (size_t cylinder : { 0, 1, 3 }) {
+		EXPECT_FLOAT_EQ(0, engine->engineState.injectionMass[cylinder]) << cylinder;
+		EXPECT_NEAR(BLEND_CYCLE_MASS, lpg.getCylinderLpgMass(cylinder), 1e-7) << cylinder;
+		EXPECT_FLOAT_EQ(1, lpg.getCylinderLpgFraction(cylinder)) << cylinder;
+	}
+	EXPECT_NEAR(0.75f, lpg.getLpgFuelFraction(), 1e-6);
+	// mixed exhaust: neither LTFT bank learns
+	EXPECT_FALSE(lpg.allowPetrolLtftLearning());
+}
+
 static void smoothSwitchToLpg() {
 	configureLpgForTest();
 	config->lpgSmoothSwitchEnabled = true;

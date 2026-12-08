@@ -1024,6 +1024,12 @@ enum class lpg_pressure_adder_source_e : uint8_t {
 	GasPressure = 1,
 };
 
+enum class lpg_cylinder_fuel_e : uint8_t {
+	Lpg = 0,
+	// debug: this cylinder stays on petrol while the engine runs on LPG
+	Petrol = 1,
+};
+
 enum class SDLoggerMode : uint8_t {
 	None = 0,
 	Mlg = 1,

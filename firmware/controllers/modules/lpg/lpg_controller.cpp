@@ -155,6 +155,9 @@ void setLpgDefaultConfiguration() {
 	copyArray(config->lpgTankLevelValues, tankLevels);
 
 	setArrayValues(config->lpgCylinderTrim, 0);
+	for (auto& fuel : config->lpgDebugCylinderFuel) {
+		fuel = lpg_cylinder_fuel_e::Lpg;
+	}
 
 	config->lpgUseVeTable = false;
 	config->lpgUseIgnitionTable = false;
@@ -207,9 +210,16 @@ void initLpg() {
 	engine->module<LpgController>()->init();
 }
 
-void LpgController::init() {
-	// the blend override is a tuning aid, never active after a power cycle
+// tuning aids, never active after a power cycle or a key cycle
+static void clearLpgDebugOverrides() {
 	config->lpgBlendOverrideEnable = false;
+	for (auto& fuel : config->lpgDebugCylinderFuel) {
+		fuel = lpg_cylinder_fuel_e::Lpg;
+	}
+}
+
+void LpgController::init() {
+	clearLpgDebugOverrides();
 	m_ltft.init();
 	restoreRequest();
 }
@@ -237,7 +247,7 @@ void LpgController::onIgnitionStateChanged(bool ignitionOn) {
 	if (ignitionOn) {
 		restoreRequest();
 	} else {
-		config->lpgBlendOverrideEnable = false;
+		clearLpgDebugOverrides();
 	}
 }
 
@@ -562,10 +572,12 @@ void LpgController::updateSensors(efitick_t nowNt) {
 	const bool mapNeeded = m_hasPressureSensor && !differential;
 	lpgMapSensorFault = m_mapSensorFault.update(dedicatedMapBroken || (mapNeeded && !map), nowNt, sensorDebounce);
 
-	// temperature switching conditions with return hysteresis
+	// temperature switching conditions with return hysteresis, a 0 threshold is not checked
 	const float hysteresis = config->lpgTempHysteresis;
 	const auto clt = Sensor::get(SensorType::Clt);
-	if (!clt) {
+	if (config->lpgMinCoolantTemp == 0) {
+		m_coolantWarm = true;
+	} else if (!clt) {
 		m_coolantWarm = false;
 	} else if (clt.Value >= config->lpgMinCoolantTemp) {
 		m_coolantWarm = true;
@@ -573,7 +585,7 @@ void LpgController::updateSensors(efitick_t nowNt) {
 		m_coolantWarm = false;
 	}
 
-	if (!m_hasReducerTempSensor) {
+	if (!m_hasReducerTempSensor || config->lpgMinReducerTemp == 0) {
 		m_reducerWarm = true;
 	} else if (!std::isfinite(m_reducerTempC)) {
 		m_reducerWarm = false;
@@ -650,47 +662,65 @@ void LpgController::updateButton(efitick_t nowNt) {
 	}
 }
 
-LpgWaitReason LpgController::checkSwitchConditions(efitick_t nowNt) const {
-	if (!hasOutputs()) {
-		return LpgWaitReason::NoOutputs;
-	}
-	if (hasCriticalSensorFault()) {
-		return LpgWaitReason::SensorFault;
-	}
+static uint8_t conditionStatus(bool checked, bool met) {
+	const LpgConditionStatus status = !checked ? LpgConditionStatus::NotChecked
+		: met ? LpgConditionStatus::Met : LpgConditionStatus::NotMet;
+	return static_cast<uint8_t>(status);
+}
 
-	const float delay = m_warmStart ? (float)config->lpgWarmStartDelay : (float)config->lpgSwitchDelayAfterStart;
+void LpgController::updateSwitchConditions(efitick_t nowNt) {
 #if EFI_SHAFT_POSITION_INPUT
 	const bool running = engine->rpmCalculator.isRunning();
 #else
 	const bool running = false;
 #endif
-	if (!running || m_runningTimer.getElapsedSeconds(nowNt) < delay) {
+	const float delay = m_warmStart ? (float)config->lpgWarmStartDelay : (float)config->lpgSwitchDelayAfterStart;
+	const float rpm = Sensor::getOrZero(SensorType::Rpm);
+	const auto map = Sensor::get(SensorType::Map);
+	const auto tps = Sensor::get(SensorType::DriverThrottleIntent);
+
+	lpgCondOutputs = conditionStatus(true, hasOutputs());
+	lpgCondSensors = conditionStatus(true, !hasCriticalSensorFault());
+	lpgCondRunning = conditionStatus(true, running);
+	lpgCondStartDelay = conditionStatus(delay > 0, running && m_runningTimer.getElapsedSeconds(nowNt) >= delay);
+	lpgCondReducerTemp = conditionStatus(m_hasReducerTempSensor && config->lpgMinReducerTemp != 0, m_reducerWarm);
+	lpgCondCoolantTemp = conditionStatus(config->lpgMinCoolantTemp != 0, m_coolantWarm);
+	lpgCondMinRpm = conditionStatus(config->lpgSwitchMinRpm > 0, rpm >= config->lpgSwitchMinRpm);
+	lpgCondMaxRpm = conditionStatus(config->lpgSwitchMaxRpm > 0, rpm <= config->lpgSwitchMaxRpm);
+	// a missing MAP reading does not block switching
+	lpgCondMap = conditionStatus(config->lpgSwitchMaxMap > 0, !map || map.Value <= config->lpgSwitchMaxMap);
+	lpgCondTps = conditionStatus(config->lpgSwitchOnlyBelowTps && config->lpgSwitchMaxTps > 0,
+		tps && tps.Value <= config->lpgSwitchMaxTps);
+}
+
+LpgWaitReason LpgController::checkSwitchConditions() const {
+	auto notMet = [](uint8_t status) {
+		return status == static_cast<uint8_t>(LpgConditionStatus::NotMet);
+	};
+	if (notMet(lpgCondOutputs)) {
+		return LpgWaitReason::NoOutputs;
+	}
+	if (notMet(lpgCondSensors)) {
+		return LpgWaitReason::SensorFault;
+	}
+	if (notMet(lpgCondRunning) || notMet(lpgCondStartDelay)) {
 		return LpgWaitReason::StartDelay;
 	}
-	if (!m_reducerWarm) {
+	if (notMet(lpgCondReducerTemp)) {
 		return LpgWaitReason::ReducerTemp;
 	}
-	if (!m_coolantWarm) {
+	if (notMet(lpgCondCoolantTemp)) {
 		return LpgWaitReason::CoolantTemp;
 	}
-
-	const float rpm = Sensor::getOrZero(SensorType::Rpm);
-	if (rpm < config->lpgSwitchMinRpm || rpm > config->lpgSwitchMaxRpm) {
+	if (notMet(lpgCondMinRpm) || notMet(lpgCondMaxRpm)) {
 		return LpgWaitReason::Rpm;
 	}
-
-	const auto map = Sensor::get(SensorType::Map);
-	if (map && map.Value > config->lpgSwitchMaxMap) {
+	if (notMet(lpgCondMap)) {
 		return LpgWaitReason::Map;
 	}
-
-	if (config->lpgSwitchOnlyBelowTps) {
-		const auto tps = Sensor::get(SensorType::DriverThrottleIntent);
-		if (!tps || tps.Value > config->lpgSwitchMaxTps) {
-			return LpgWaitReason::Tps;
-		}
+	if (notMet(lpgCondTps)) {
+		return LpgWaitReason::Tps;
 	}
-
 	return LpgWaitReason::None;
 }
 
@@ -737,17 +767,6 @@ LpgFault LpgController::checkSafety(efitick_t nowNt, bool checkLowPressure) {
 }
 
 void LpgController::updateStateMachine(efitick_t nowNt) {
-	if (!engineConfiguration->lpgEnabled) {
-		m_fault = LpgFault::None;
-		m_emergencyRun = false;
-		m_waitReason = LpgWaitReason::Disabled;
-		if (m_state != LpgState::Off) {
-			resetSequence();
-		}
-		setState(LpgState::Off, nowNt);
-		return;
-	}
-
 #if EFI_SHAFT_POSITION_INPUT
 	const bool running = engine->rpmCalculator.isRunning();
 #else
@@ -758,9 +777,21 @@ void LpgController::updateStateMachine(efitick_t nowNt) {
 	if (running && !m_wasRunning) {
 		m_runningTimer.reset(nowNt);
 		const auto clt = Sensor::get(SensorType::Clt);
-		m_warmStart = clt && clt.Value >= config->lpgWarmStartCoolantTemp;
+		m_warmStart = config->lpgWarmStartCoolantTemp != 0 && clt && clt.Value >= config->lpgWarmStartCoolantTemp;
 	}
 	m_wasRunning = running;
+	updateSwitchConditions(nowNt);
+
+	if (!engineConfiguration->lpgEnabled) {
+		m_fault = LpgFault::None;
+		m_emergencyRun = false;
+		m_waitReason = LpgWaitReason::Disabled;
+		if (m_state != LpgState::Off) {
+			resetSequence();
+		}
+		setState(LpgState::Off, nowNt);
+		return;
+	}
 
 	if (m_state == LpgState::EmergencyFallback) {
 		// latched until a button press or a new key cycle
@@ -838,7 +869,7 @@ void LpgController::updateStateMachine(efitick_t nowNt) {
 	switch (m_state) {
 	case LpgState::Off:
 	case LpgState::WaitConditions:
-		m_waitReason = checkSwitchConditions(nowNt);
+		m_waitReason = checkSwitchConditions();
 		setState(m_waitReason == LpgWaitReason::None ? LpgState::ValvePriming : LpgState::WaitConditions, nowNt);
 		return;
 	case LpgState::ValvePriming: {
@@ -908,6 +939,17 @@ void LpgController::updateStateMachine(efitick_t nowNt) {
 }
 
 void LpgController::updateCylinderModes() {
+	computeCylinderModes();
+
+	// [tag:lpg_debug_cylinder] selected cylinders stay on petrol, fuel split and ignition follow the mode
+	for (size_t i = 0; i < engineConfiguration->cylindersCount; i++) {
+		if (config->lpgDebugCylinderFuel[i] == lpg_cylinder_fuel_e::Petrol) {
+			m_cylinderMode[i] = LpgCylinderMode::Petrol;
+		}
+	}
+}
+
+void LpgController::computeCylinderModes() {
 	const size_t cylinders = engineConfiguration->cylindersCount;
 
 	const bool allBlending = m_state == LpgState::Active || m_state == LpgState::SwitchingToPetrol
@@ -1044,6 +1086,11 @@ void LpgController::publish(efitick_t nowNt) {
 	lpgTransitionActive = m_rampActive;
 	lpgRampPetrolSharePct = m_rampActive ? 100 * m_rampShare : 0;
 	lpgBlendOverrideActive = config->lpgBlendOverrideEnable;
+	bool debugCylinder = false;
+	for (size_t i = 0; i < engineConfiguration->cylindersCount; i++) {
+		debugCylinder |= config->lpgDebugCylinderFuel[i] == lpg_cylinder_fuel_e::Petrol;
+	}
+	lpgDebugCylinderPetrol = debugCylinder;
 	lpgLtftLearning = m_ltft.isLearning();
 	lpgTimeSinceStart = m_wasRunning ? std::min(6000.0f, m_runningTimer.getElapsedSeconds(nowNt)) : 0;
 	lpgStateTime = std::min(6000.0f, m_stateTimer.getElapsedSeconds(nowNt));

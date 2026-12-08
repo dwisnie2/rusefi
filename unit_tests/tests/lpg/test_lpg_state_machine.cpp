@@ -381,3 +381,155 @@ TEST(LpgCompatibility, DisabledLpgNeverDrivesOutputs) {
 	EXPECT_FLOAT_EQ(12.5f, lpg.getBaseIgnitionAdvance(12.5f, 2000, 50));
 	EXPECT_FLOAT_EQ(0.95f, lpg.getTargetLambda(0.95f, 2000, 50));
 }
+
+static constexpr uint8_t COND_NOT_MET = (uint8_t)LpgConditionStatus::NotMet;
+static constexpr uint8_t COND_MET = (uint8_t)LpgConditionStatus::Met;
+static constexpr uint8_t COND_NOT_CHECKED = (uint8_t)LpgConditionStatus::NotChecked;
+
+TEST(LpgSwitchConditions, StatusOfEveryConditionIsPublished) {
+	EngineTestHelper eth(engine_type_e::TEST_ENGINE);
+	auto& lpg = getLpg();
+	configureLpgForTest();
+	config->lpgSwitchOnlyBelowTps = true;
+	config->lpgSwitchMaxTps = 5;
+	Sensor::setMockValue(SensorType::DriverThrottleIntent, 30);
+	Sensor::setMockValue(SensorType::Clt, 20);
+	Sensor::setMockValue(SensorType::Map, 95);
+	lpgTestRunEngine(4500);
+	lpgTick(10);
+
+	EXPECT_EQ(LpgState::WaitConditions, lpg.getState());
+	EXPECT_EQ(COND_MET, lpg.lpgCondOutputs);
+	EXPECT_EQ(COND_MET, lpg.lpgCondSensors);
+	EXPECT_EQ(COND_MET, lpg.lpgCondRunning);
+	// delays are 0 and there is no reducer sensor
+	EXPECT_EQ(COND_NOT_CHECKED, lpg.lpgCondStartDelay);
+	EXPECT_EQ(COND_NOT_CHECKED, lpg.lpgCondReducerTemp);
+	EXPECT_EQ(COND_NOT_MET, lpg.lpgCondCoolantTemp);
+	EXPECT_EQ(COND_MET, lpg.lpgCondMinRpm);
+	EXPECT_EQ(COND_NOT_MET, lpg.lpgCondMaxRpm);
+	EXPECT_EQ(COND_NOT_MET, lpg.lpgCondMap);
+	EXPECT_EQ(COND_NOT_MET, lpg.lpgCondTps);
+	// the first failing condition is the wait reason
+	EXPECT_EQ((uint8_t)LpgWaitReason::CoolantTemp, lpg.lpgWaitReason);
+
+	Sensor::setMockValue(SensorType::Clt, 90);
+	lpgTick(10);
+	EXPECT_EQ(COND_MET, lpg.lpgCondCoolantTemp);
+	EXPECT_EQ((uint8_t)LpgWaitReason::Rpm, lpg.lpgWaitReason);
+
+	lpgTestRunEngine(2000);
+	lpgTick(10);
+	EXPECT_EQ(COND_MET, lpg.lpgCondMaxRpm);
+	EXPECT_EQ((uint8_t)LpgWaitReason::Map, lpg.lpgWaitReason);
+
+	Sensor::setMockValue(SensorType::Map, 40);
+	lpgTick(10);
+	EXPECT_EQ(COND_MET, lpg.lpgCondMap);
+	EXPECT_EQ((uint8_t)LpgWaitReason::Tps, lpg.lpgWaitReason);
+	EXPECT_EQ(LpgState::WaitConditions, lpg.getState());
+
+	Sensor::setMockValue(SensorType::DriverThrottleIntent, 2);
+	lpgTick(10);
+	EXPECT_EQ(COND_MET, lpg.lpgCondTps);
+	EXPECT_EQ(LpgState::ValvePriming, lpg.getState());
+	EXPECT_TRUE(lpg.lpgConditionsMet);
+}
+
+TEST(LpgSwitchConditions, ZeroThresholdsAreNotChecked) {
+	EngineTestHelper eth(engine_type_e::TEST_ENGINE);
+	auto& lpg = getLpg();
+	configureLpgForTest();
+	config->lpgMinCoolantTemp = 0;
+	config->lpgSwitchMinRpm = 0;
+	config->lpgSwitchMaxRpm = 0;
+	config->lpgSwitchMaxMap = 0;
+	config->lpgSwitchOnlyBelowTps = true;
+	config->lpgSwitchMaxTps = 0;
+	// values that every enabled threshold above would reject
+	Sensor::setMockValue(SensorType::Clt, -20);
+	Sensor::setMockValue(SensorType::Map, 250);
+	Sensor::setMockValue(SensorType::DriverThrottleIntent, 90);
+	lpgTestRunEngine(7000);
+	lpgTick(10);
+
+	EXPECT_EQ(COND_NOT_CHECKED, lpg.lpgCondCoolantTemp);
+	EXPECT_EQ(COND_NOT_CHECKED, lpg.lpgCondMinRpm);
+	EXPECT_EQ(COND_NOT_CHECKED, lpg.lpgCondMaxRpm);
+	EXPECT_EQ(COND_NOT_CHECKED, lpg.lpgCondMap);
+	EXPECT_EQ(COND_NOT_CHECKED, lpg.lpgCondTps);
+	EXPECT_EQ((uint8_t)LpgWaitReason::None, lpg.lpgWaitReason);
+	EXPECT_EQ(LpgState::ValvePriming, lpg.getState());
+}
+
+TEST(LpgSwitchConditions, ZeroReducerThresholdIsNotChecked) {
+	EngineTestHelper eth(engine_type_e::TEST_ENGINE);
+	auto& lpg = getLpg();
+	configureLpgForTest();
+	config->lpgMinReducerTemp = 30;
+	config->lpgMinReducerTempSafety = -40;
+	Sensor::setMockValue(SensorType::LpgReducerTemperature, 10);
+	lpgTestRunEngine(2000);
+	lpgTick(10);
+	EXPECT_EQ(COND_NOT_MET, lpg.lpgCondReducerTemp);
+	EXPECT_EQ((uint8_t)LpgWaitReason::ReducerTemp, lpg.lpgWaitReason);
+
+	config->lpgMinReducerTemp = 0;
+	lpgTick(10);
+	EXPECT_EQ(COND_NOT_CHECKED, lpg.lpgCondReducerTemp);
+	EXPECT_EQ(LpgState::ValvePriming, lpg.getState());
+}
+
+TEST(LpgSwitchConditions, ZeroWarmStartTemperatureKeepsTheNormalDelay) {
+	EngineTestHelper eth(engine_type_e::TEST_ENGINE);
+	auto& lpg = getLpg();
+	configureLpgForTest();
+	config->lpgSwitchDelayAfterStart = 10;
+	config->lpgWarmStartDelay = 0;
+	config->lpgWarmStartCoolantTemp = 0;
+	lpgTestRunEngine(2000);
+	lpgTick(10);
+	EXPECT_EQ(COND_NOT_MET, lpg.lpgCondStartDelay);
+	EXPECT_EQ((uint8_t)LpgWaitReason::StartDelay, lpg.lpgWaitReason);
+
+	lpgTick(10000);
+	EXPECT_EQ(COND_MET, lpg.lpgCondStartDelay);
+	EXPECT_EQ(LpgState::ValvePriming, lpg.getState());
+}
+
+TEST(LpgDebugCylinderFuel, SelectedCylinderStaysOnPetrol) {
+	EngineTestHelper eth(engine_type_e::TEST_ENGINE);
+	auto& lpg = getLpg();
+	bringLpgToActive();
+	EXPECT_FALSE(lpg.lpgDebugCylinderPetrol);
+	EXPECT_EQ(4, lpg.lpgSwitchedCylinders);
+
+	config->lpgDebugCylinderFuel[2] = lpg_cylinder_fuel_e::Petrol;
+	lpgTick(5);
+	EXPECT_EQ(LpgState::Active, lpg.getState());
+	EXPECT_TRUE(lpg.lpgDebugCylinderPetrol);
+	EXPECT_EQ(3, lpg.lpgSwitchedCylinders);
+	EXPECT_EQ(LpgCylinderMode::Petrol, lpg.getCylinderMode(2));
+	EXPECT_EQ(LpgCylinderMode::Lpg, lpg.getCylinderMode(0));
+	EXPECT_EQ(LpgCylinderMode::Lpg, lpg.getCylinderMode(1));
+	EXPECT_EQ(LpgCylinderMode::Lpg, lpg.getCylinderMode(3));
+	EXPECT_TRUE(lpg.lpgValveOpen);
+
+	config->lpgDebugCylinderFuel[2] = lpg_cylinder_fuel_e::Lpg;
+	lpgTick(5);
+	EXPECT_EQ(LpgCylinderMode::Lpg, lpg.getCylinderMode(2));
+	EXPECT_FALSE(lpg.lpgDebugCylinderPetrol);
+}
+
+TEST(LpgDebugCylinderFuel, ClearedAtIgnitionOffAndPowerUp) {
+	EngineTestHelper eth(engine_type_e::TEST_ENGINE);
+	auto& lpg = getLpg();
+	configureLpgForTest();
+	config->lpgDebugCylinderFuel[1] = lpg_cylinder_fuel_e::Petrol;
+	lpg.onIgnitionStateChanged(false);
+	EXPECT_EQ(lpg_cylinder_fuel_e::Lpg, config->lpgDebugCylinderFuel[1]);
+
+	config->lpgDebugCylinderFuel[3] = lpg_cylinder_fuel_e::Petrol;
+	lpg.init();
+	EXPECT_EQ(lpg_cylinder_fuel_e::Lpg, config->lpgDebugCylinderFuel[3]);
+}

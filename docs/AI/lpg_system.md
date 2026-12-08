@@ -30,6 +30,18 @@ Fallback is latched until the button is pressed again or ignition is cycled.
 [tag:lpg_valve_safety] Reducer and tank valves close in the same fast callback when the engine
 stops turning or loses sync (only emergency-start priming may open them at standstill).
 
+Switch conditions (`updateSwitchConditions`, every fast callback): outputs assigned, LPG sensors
+OK, engine running, delay after start, reducer and coolant temperature (with hysteresis), min/max
+RPM, max MAP, throttle limit. Each is published as `lpgCond*` (0 not met, 1 met, 2 not checked)
+and shown in the General dialog; the first not met one is `lpgWaitReason`. A threshold of 0
+disables its check (`lpgWarmStartCoolantTemp` 0 = no warm start, the normal delay applies).
+Safety limits (fallback) are not affected.
+
+[tag:lpg_debug_cylinder] `lpgDebugCylinderFuel[]` keeps selected cylinders on petrol while the
+engine runs on LPG: `updateCylinderModes` forces their mode to Petrol, so they get the full petrol
+dose and petrol timing, no LPG pulse. Cleared at power up and ignition off like the blend
+override; `lpgDebugCylinderPetrol` flags it.
+
 ## Fuel split [tag:lpg_fuel_split]
 `EngineState::periodicFastCallback` computes the petrol masses as usual, then
 `LpgController::updateFueling` takes the LPG share:
@@ -91,7 +103,7 @@ fraction.
 
 ## Config enums [tag:lpg_config_enums]
 `lpg_startup_mode_e`, `lpg_pressure_mode_e`, `lpg_map_source_e`, `lpg_dc_action_e`,
-`lpg_blend_mode_e`, `lpg_min_pw_strategy_e`, `lpg_pressure_adder_source_e` in
+`lpg_blend_mode_e`, `lpg_min_pw_strategy_e`, `lpg_pressure_adder_source_e`, `lpg_cylinder_fuel_e` in
 `rusefi_enums.h` must match the bit lists in `lpg_tables.txt`.
 
 ## Hardware config [tag:lpg_hardware_config]

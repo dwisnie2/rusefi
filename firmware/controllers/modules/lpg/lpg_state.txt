@@ -20,11 +20,22 @@ struct_no_prefix lpg_state_s
 	bit lpgDutyCycleLimited;duty cycle limited
 	bit lpgTransitionActive;smooth switch ramp
 	bit lpgBlendOverrideActive;blend override active
+	bit lpgDebugCylinderPetrol;debug cylinder on petrol
 	uint8_t lpgState;state;"", 1, 0, 0, 7, 0, "LPG"
 	uint8_t lpgWaitReason;wait reason;"", 1, 0, 0, 20, 0, "LPG"
 	uint8_t lpgFaultReason;fault reason;"", 1, 0, 0, 20, 0, "LPG"
 	uint8_t lpgSwitchedCylinders;cylinders on LPG;"", 1, 0, 0, 12, 0, "LPG"
 	uint8_t lpgActiveBlendMode;blend mode;"", 1, 0, 0, 4, 0, "LPG"
+	uint8_t lpgCondOutputs;cond outputs;"", 1, 0, 0, 2, 0, "LPG"
+	uint8_t lpgCondSensors;cond sensors;"", 1, 0, 0, 2, 0, "LPG"
+	uint8_t lpgCondRunning;cond engine running;"", 1, 0, 0, 2, 0, "LPG"
+	uint8_t lpgCondStartDelay;cond start delay;"", 1, 0, 0, 2, 0, "LPG"
+	uint8_t lpgCondReducerTemp;cond reducer temp;"", 1, 0, 0, 2, 0, "LPG"
+	uint8_t lpgCondCoolantTemp;cond coolant temp;"", 1, 0, 0, 2, 0, "LPG"
+	uint8_t lpgCondMinRpm;cond min RPM;"", 1, 0, 0, 2, 0, "LPG"
+	uint8_t lpgCondMaxRpm;cond max RPM;"", 1, 0, 0, 2, 0, "LPG"
+	uint8_t lpgCondMap;cond MAP;"", 1, 0, 0, 2, 0, "LPG"
+	uint8_t lpgCondTps;cond TPS;"", 1, 0, 0, 2, 0, "LPG"
 	int16_t autoscale lpgGasPressure;gas pressure absolute;"kPa", 0.1, 0, 0, 1000, 1, "LPG"
 	int16_t autoscale lpgManifoldPressure;manifold pressure;"kPa", 0.1, 0, 0, 400, 1, "LPG"
 	int16_t autoscale lpgDeltaP;differential pressure;"kPa", 0.1, 0, -100, 500, 1, "LPG"

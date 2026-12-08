@@ -14,6 +14,8 @@ custom lpg_blend_mode_e 1 bits, U08, @OFFSET@, [0:0], @@lpg_blend_mode_e_enum@@
 custom lpg_min_pw_strategy_e 1 bits, U08, @OFFSET@, [0:0], @@lpg_min_pw_strategy_e_enum@@
 #define lpg_pressure_adder_source_e_enum "Delta P (gas - MAP)", "Gas pressure (absolute)"
 custom lpg_pressure_adder_source_e 1 bits, U08, @OFFSET@, [0:0], @@lpg_pressure_adder_source_e_enum@@
+#define lpg_cylinder_fuel_e_enum "LPG", "Petrol (debug)"
+custom lpg_cylinder_fuel_e 1 bits, U08, @OFFSET@, [0:0], @@lpg_cylinder_fuel_e_enum@@
 
 #define LPG_PW_CORR_PW_COUNT 12
 #define LPG_PW_CORR_RPM_COUNT 8
@@ -45,16 +47,16 @@ lpg_pressure_adder_source_e lpgPressureAdderSource;Pressure used as X axis of th
 uint16_t lpgSwitchDebounceMs;Fuel selector button debounce time.;"ms", 1, 0, 0, 1000, 0
 uint8_t autoscale lpgEmergencyStartHoldTime;Hold the button this long with ignition on and engine stopped to arm an emergency start on LPG.;"s", 0.1, 0, 1, 25, 1
 uint8_t autoscale lpgCrankingMultiplier;Multiplier of the LPG dose while cranking during an emergency LPG start.;"mult", 0.02, 0, 0, 5, 2
-int16_t lpgMinReducerTemp;Reducer temperature required before switching to LPG. Ignored when no reducer sensor is configured.;"C", 1, 0, -40, 150, 0
-int16_t lpgMinCoolantTemp;Coolant temperature required before switching to LPG.;"C", 1, 0, -40, 150, 0
+int16_t lpgMinReducerTemp;Reducer temperature required before switching to LPG. Ignored when no reducer sensor is configured. 0 = not checked.;"C", 1, 0, -40, 150, 0
+int16_t lpgMinCoolantTemp;Coolant temperature required before switching to LPG. 0 = not checked.;"C", 1, 0, -40, 150, 0
 uint8_t lpgTempHysteresis;Temperature conditions stay satisfied until the temperature falls this far below the threshold.;"C", 1, 0, 0, 50, 0
-int16_t lpgWarmStartCoolantTemp;Engine starts at or above this coolant temperature use the warm start delay.;"C", 1, 0, -40, 150, 0
-uint16_t autoscale lpgSwitchDelayAfterStart;Minimum engine running time before switching to LPG.;"s", 0.1, 0, 0, 600, 1
-uint16_t autoscale lpgWarmStartDelay;Minimum engine running time before switching to LPG after a warm start.;"s", 0.1, 0, 0, 600, 1
-uint16_t lpgSwitchMinRpm;Switching to LPG starts only above this RPM.;"rpm", 1, 0, 0, 20000, 0
-uint16_t lpgSwitchMaxRpm;Switching to LPG starts only below this RPM.;"rpm", 1, 0, 0, 20000, 0
-uint16_t lpgSwitchMaxMap;Switching to LPG starts only at or below this MAP.;"kPa", 1, 0, 0, 400, 0
-uint8_t lpgSwitchMaxTps;TPS limit used when switching is restricted to low throttle.;"%", 1, 0, 0, 100, 0
+int16_t lpgWarmStartCoolantTemp;Engine starts at or above this coolant temperature use the warm start delay. 0 = no warm start detection.;"C", 1, 0, -40, 150, 0
+uint16_t autoscale lpgSwitchDelayAfterStart;Minimum engine running time before switching to LPG. 0 = not checked.;"s", 0.1, 0, 0, 600, 1
+uint16_t autoscale lpgWarmStartDelay;Minimum engine running time before switching to LPG after a warm start. 0 = not checked.;"s", 0.1, 0, 0, 600, 1
+uint16_t lpgSwitchMinRpm;Switching to LPG starts only above this RPM. 0 = not checked.;"rpm", 1, 0, 0, 20000, 0
+uint16_t lpgSwitchMaxRpm;Switching to LPG starts only below this RPM. 0 = not checked.;"rpm", 1, 0, 0, 20000, 0
+uint16_t lpgSwitchMaxMap;Switching to LPG starts only at or below this MAP. 0 = not checked.;"kPa", 1, 0, 0, 400, 0
+uint8_t lpgSwitchMaxTps;TPS limit used when switching is restricted to low throttle. 0 = not checked.;"%", 1, 0, 0, 100, 0
 uint16_t lpgPrimingDuration;The gas valve opens this long before the first cylinder switches, while petrol is still injected.;"ms", 1, 0, 0, 5000, 0
 uint16_t lpgTankValveLead;The tank valve opens this long before the reducer valve.;"ms", 1, 0, 0, 2000, 0
 uint8_t lpgCylinderSwitchDelayCycles;Engine cycles between switching consecutive cylinders in firing order.;"cycles", 1, 0, 1, 50, 0
@@ -104,6 +106,7 @@ uint16_t[LPG_TANK_CURVE_COUNT] autoscale lpgTankLevelVoltBins;;"volts", 0.001, 0
 uint8_t[LPG_TANK_CURVE_COUNT] autoscale lpgTankLevelValues;;"%", 0.5, 0, 0, 100, 1
 
 int16_t[MAX_CYLINDER_COUNT iterate] autoscale lpgCylinderTrim;Per cylinder LPG fuel trim.;"%", 0.1, 0, -50, 50, 1
+lpg_cylinder_fuel_e[MAX_CYLINDER_COUNT iterate] lpgDebugCylinderFuel;Debug: keep this cylinder on petrol while the engine runs on LPG. Cleared at every power up and ignition off.
 
 uint16_t[VE_LOAD_COUNT x VE_RPM_COUNT] autoscale lpgVeTable;LPG VE table using the petrol VE axes.;"%", 0.1, 0, 0, 999, 1
 uint8_t[VE_LOAD_COUNT x VE_RPM_COUNT] autoscale lpgPetrolShareTable;Petrol share of the fuel while on LPG, on the petrol VE axes.;"%", 0.5, 0, 0, 100, 1

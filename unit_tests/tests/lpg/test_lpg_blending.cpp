@@ -572,6 +572,102 @@ TEST(LpgBlending, DebugCylinderGetsPetrolFuelAndTiming) {
 	EXPECT_FALSE(lpg.allowPetrolLtftLearning());
 }
 
+static void enablePumpOff() {
+	config->lpgFuelPumpOffOnLpg = true;
+	config->lpgFuelPumpOffDelay = 2;
+	config->lpgFuelPumpRestartPressure = 0;
+	config->lpgFuelPumpPressureHysteresis = 30;
+}
+
+TEST(LpgFuelPump, OffAfterDelayOnPureLpgOnAgainForPetrol) {
+	EngineTestHelper eth(engine_type_e::TEST_ENGINE);
+	auto& lpg = getLpg();
+	bringLpgToActive();
+	enablePumpOff();
+	runBlendFueling();
+	lpgTick(10);
+	EXPECT_FALSE(lpg.isFuelPumpHeldOff());
+	lpgTick(2000);
+	EXPECT_TRUE(lpg.isFuelPumpHeldOff());
+	EXPECT_TRUE(lpg.lpgFuelPumpOff);
+
+	// the fuel pump module follows, prime included
+	FuelPumpController& pump = *engine->module<FuelPumpController>();
+	engineConfiguration->startUpFuelPumpDuration = 10;
+	pump.onIgnitionStateChanged(true);
+	pump.onSlowCallback();
+	EXPECT_FALSE(pump.isFuelPumpOn);
+
+	// any petrol share turns it on at once
+	config->lpgMinPetrolBlendPw = 0;
+	forcePetrolShare(30);
+	runBlendFueling();
+	lpgTick(1);
+	EXPECT_FALSE(lpg.isFuelPumpHeldOff());
+	pump.onSlowCallback();
+	EXPECT_TRUE(pump.isFuelPumpOn);
+}
+
+TEST(LpgFuelPump, StaysOnWhenDisabledOrCylinderOnPetrol) {
+	EngineTestHelper eth(engine_type_e::TEST_ENGINE);
+	auto& lpg = getLpg();
+	bringLpgToActive();
+	runBlendFueling();
+	lpgTick(3000);
+	EXPECT_FALSE(lpg.isFuelPumpHeldOff());
+
+	enablePumpOff();
+	config->lpgDebugCylinderFuel[1] = lpg_cylinder_fuel_e::Petrol;
+	lpgTick(1);
+	runBlendFueling();
+	lpgTick(3000);
+	EXPECT_FALSE(lpg.isFuelPumpHeldOff());
+}
+
+TEST(LpgFuelPump, OnImmediatelyWhenLeavingLpg) {
+	EngineTestHelper eth(engine_type_e::TEST_ENGINE);
+	auto& lpg = getLpg();
+	bringLpgToActive();
+	enablePumpOff();
+	runBlendFueling();
+	lpgTick(3000);
+	ASSERT_TRUE(lpg.isFuelPumpHeldOff());
+
+	pressLpgButton();
+	EXPECT_EQ(LpgState::Off, lpg.getState());
+	EXPECT_FALSE(lpg.isFuelPumpHeldOff());
+}
+
+TEST(LpgFuelPump, LowRailPressureRunsThePump) {
+	EngineTestHelper eth(engine_type_e::TEST_ENGINE);
+	auto& lpg = getLpg();
+	bringLpgToActive();
+	enablePumpOff();
+	config->lpgFuelPumpRestartPressure = 250;
+	Sensor::setMockValue(SensorType::FuelPressureLow, 300);
+	runBlendFueling();
+	lpgTick(3000);
+	EXPECT_TRUE(lpg.isFuelPumpHeldOff());
+
+	Sensor::setMockValue(SensorType::FuelPressureLow, 240);
+	lpgTick(1);
+	EXPECT_FALSE(lpg.isFuelPumpHeldOff());
+	EXPECT_TRUE(lpg.lpgFuelPumpPressureRestart);
+
+	// hysteresis
+	Sensor::setMockValue(SensorType::FuelPressureLow, 270);
+	lpgTick(1);
+	EXPECT_FALSE(lpg.isFuelPumpHeldOff());
+	Sensor::setMockValue(SensorType::FuelPressureLow, 285);
+	lpgTick(1);
+	EXPECT_TRUE(lpg.isFuelPumpHeldOff());
+
+	// a failed sensor keeps the pump running
+	Sensor::setInvalidMockValue(SensorType::FuelPressureLow);
+	lpgTick(1);
+	EXPECT_FALSE(lpg.isFuelPumpHeldOff());
+}
+
 static void smoothSwitchToLpg() {
 	configureLpgForTest();
 	config->lpgSmoothSwitchEnabled = true;

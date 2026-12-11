@@ -148,6 +148,10 @@ void setLpgDefaultConfiguration() {
 	config->lpgSmoothSwitchCycles = 20;
 	config->lpgBlendOverrideEnable = false;
 	config->lpgBlendOverridePct = 0;
+	config->lpgFuelPumpOffOnLpg = false;
+	config->lpgFuelPumpOffDelay = 5;
+	config->lpgFuelPumpRestartPressure = 0;
+	config->lpgFuelPumpPressureHysteresis = 30;
 
 	static const float tankVoltBins[] = { 0.5f, 1.07f, 1.64f, 2.21f, 2.79f, 3.36f, 3.93f, 4.5f };
 	static const float tankLevels[] = { 0, 14.5f, 28.5f, 43, 57, 71.5f, 85.5f, 100 };
@@ -308,6 +312,7 @@ void LpgController::resetSequence() {
 	m_rampShare = 1;
 	m_effectiveShare = 1;
 	m_allPetrol = true;
+	m_petrolUnused = false;
 	m_sparkAdvanceValid = false;
 	resetBlendDecisions();
 	m_lowPressure.reset();
@@ -520,6 +525,7 @@ void LpgController::onFastCallback() {
 	updateStateMachine(nowNt);
 	updateCylinderModes();
 	updateOutputs(nowNt);
+	updateFuelPump(nowNt);
 	publish(nowNt);
 }
 
@@ -1055,6 +1061,35 @@ void LpgController::updateOutputs(efitick_t nowNt) {
 	setLpgOutput(enginePins.lpgBuzzer, lpgBuzzerOn);
 }
 
+void LpgController::updateFuelPump(efitick_t nowNt) {
+	// a ramp or a blend needs petrol at once, so only settled pure LPG counts
+	const bool petrolUnused = engineConfiguration->lpgEnabled && config->lpgFuelPumpOffOnLpg && m_petrolUnused
+		&& !m_rampActive && (m_state == LpgState::Active || m_state == LpgState::EmergencyStart);
+	if (!petrolUnused) {
+		m_petrolUsedTimer.reset(nowNt);
+	}
+	const bool offAllowed = petrolUnused && m_petrolUsedTimer.getElapsedSeconds(nowNt) >= config->lpgFuelPumpOffDelay;
+
+	const float restartPressure = config->lpgFuelPumpRestartPressure;
+	if (!offAllowed || restartPressure <= 0 || !Sensor::hasSensor(SensorType::FuelPressureLow)) {
+		m_fuelPumpPressureRestart = false;
+	} else {
+		const auto pressure = Sensor::get(SensorType::FuelPressureLow);
+		if (!pressure) {
+			// a configured but broken sensor cannot prove the rail pressure
+			m_fuelPumpPressureRestart = true;
+		} else if (pressure.Value < restartPressure) {
+			m_fuelPumpPressureRestart = true;
+		} else if (pressure.Value >= restartPressure + config->lpgFuelPumpPressureHysteresis) {
+			m_fuelPumpPressureRestart = false;
+		}
+	}
+
+	m_fuelPumpOff = offAllowed && !m_fuelPumpPressureRestart;
+	lpgFuelPumpOff = m_fuelPumpOff;
+	lpgFuelPumpPressureRestart = m_fuelPumpPressureRestart;
+}
+
 void LpgController::publish(efitick_t nowNt) {
 	lpgRequested = m_requestLpg;
 	lpgEmergencyStart = m_emergencyRun;
@@ -1185,6 +1220,7 @@ float LpgController::updateFueling(float rpm, float fuelLoad, const InjectionMas
 		m_targetShare = 0;
 		m_effectiveShare = 1;
 		m_allPetrol = true;
+		m_petrolUnused = false;
 		m_activeBlendMode = LpgActiveBlendMode::PurePetrol;
 		lpgBlending = false;
 		lpgDutyCycleLimited = false;
@@ -1389,6 +1425,7 @@ float LpgController::updateFueling(float rpm, float fuelLoad, const InjectionMas
 
 	m_fuelFraction = cylinders > 0 ? lpgFractionSum / cylinders : 0;
 	m_allPetrol = !anyLpg;
+	m_petrolUnused = pureLpg;
 	if (anyAutoAlternating) {
 		m_activeBlendMode = LpgActiveBlendMode::AutoAlternating;
 	} else if (anyAlternating) {

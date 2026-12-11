@@ -134,6 +134,10 @@ void FuelPumpController::onSlowCallback() {
 #endif //EFI_SHAFT_POSITION_INPUT
 
 	isFuelPumpOn = (isPrime || engineTurnedRecently) && !hasFirmwareError();
+#ifdef MODULE_LPG
+	// [tag:lpg_fuel_pump] no petrol is injected while running on LPG
+	isFuelPumpOn = isFuelPumpOn && !engine->module<LpgController>()->isFuelPumpHeldOff();
+#endif // MODULE_LPG
 
 	if (!m_hardwareInitialized || isRunningBenchTest()) {
 		return;

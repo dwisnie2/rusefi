@@ -40,7 +40,19 @@ Safety limits (fallback) are not affected.
 [tag:lpg_debug_cylinder] `lpgDebugCylinderFuel[]` keeps selected cylinders on petrol while the
 engine runs on LPG: `updateCylinderModes` forces their mode to Petrol, so they get the full petrol
 dose and petrol timing, no LPG pulse. Cleared at power up and ignition off like the blend
-override; `lpgDebugCylinderPetrol` flags it.
+override; `lpgDebugCylinderPetrol` flags it. Set in the Diagnostics dialog.
+
+[tag:lpg_fuel_pump] With `lpgFuelPumpOffOnLpg` the petrol pump (`FuelPumpController`, all modes)
+stops once no petrol has been injected for `lpgFuelPumpOffDelay` in Active / EmergencyStart
+without a ramp (`isFuelPumpHeldOff`). Any petrol share, a debug petrol cylinder, a ramp or leaving
+LPG runs it again at once. With `lpgFuelPumpRestartPressure` > 0 and a `FuelPressureLow` sensor
+the pump runs while the rail pressure is below it (hysteresis `lpgFuelPumpPressureHysteresis`);
+a failed configured sensor also runs it.
+
+TS layout: General (conditions, sequence, fuel pump + compact status), Selector/Valves/Outputs
+(button, LED, buzzer, valve and injector pins), Diagnostics (debug overrides, output tests).
+State, wait and fault texts use `lpgStateList`/`lpgWaitReasonList`/`lpgFaultList`/
+`lpgBlendModeList` in `tunerstudio.template.ini`, keep them in sync with the enums.
 
 ## Fuel split [tag:lpg_fuel_split]
 `EngineState::periodicFastCallback` computes the petrol masses as usual, then

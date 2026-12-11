@@ -21,6 +21,8 @@ struct_no_prefix lpg_state_s
 	bit lpgTransitionActive;smooth switch ramp
 	bit lpgBlendOverrideActive;blend override active
 	bit lpgDebugCylinderPetrol;debug cylinder on petrol
+	bit lpgFuelPumpOff;petrol pump off
+	bit lpgFuelPumpPressureRestart;pump on low fuel pressure
 	uint8_t lpgState;state;"", 1, 0, 0, 7, 0, "LPG"
 	uint8_t lpgWaitReason;wait reason;"", 1, 0, 0, 20, 0, "LPG"
 	uint8_t lpgFaultReason;fault reason;"", 1, 0, 0, 20, 0, "LPG"

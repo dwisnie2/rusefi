@@ -126,6 +126,11 @@ public:
 	float getTargetLambda(float petrolLambda, float rpm, float lambdaLoad) const;
 	bool allowPetrolLtftLearning() const;
 
+	// [tag:lpg_fuel_pump] true while the petrol pump may stay off
+	bool isFuelPumpHeldOff() const {
+		return m_fuelPumpOff;
+	}
+
 	// petrol shares 0..1
 	float getTargetPetrolShare() const {
 		return m_targetShare;
@@ -194,6 +199,7 @@ private:
 	void updateCylinderModes();
 	void computeCylinderModes();
 	void updateOutputs(efitick_t nowNt);
+	void updateFuelPump(efitick_t nowNt);
 	void publish(efitick_t nowNt);
 
 	void setState(LpgState state, efitick_t nowNt);
@@ -272,6 +278,11 @@ private:
 	float m_targetShare = 0;
 	float m_effectiveShare = 1;
 	bool m_allPetrol = true;
+	// no petrol pulse in the last fueling update
+	bool m_petrolUnused = false;
+	bool m_fuelPumpOff = false;
+	bool m_fuelPumpPressureRestart = false;
+	Timer m_petrolUsedTimer;
 	LpgActiveBlendMode m_activeBlendMode = LpgActiveBlendMode::PurePetrol;
 
 	bool m_rampActive = false;

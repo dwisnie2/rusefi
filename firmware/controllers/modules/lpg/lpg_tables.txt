@@ -35,6 +35,7 @@ bit lpgSmoothSwitchEnabled,"yes","no";Ramp the petrol share between 100% and the
 bit lpgBlendOverrideEnable,"yes","no";Tuning aid: force the petrol share below instead of the maps. Cleared at every power up and ignition off.
 bit lpgSwitchOnlyBelowTps,"yes","no";Only start switching to LPG while the throttle is below the switch TPS limit, for example when lifting off.
 bit lpgDeadTimeUseDeltaP,"yes","no";Look up the LPG dead time using measured differential pressure instead of the reference pressure.
+bit lpgFuelPumpOffOnLpg,"yes","no";Switch the petrol fuel pump off while the engine runs on LPG and no petrol is injected. It runs again as soon as petrol is needed.
 
 lpg_startup_mode_e lpgStartupMode;Driver request after ignition on.
 lpg_pressure_mode_e lpgPressureMode;What the gas pressure sensor reading is referenced to.
@@ -83,6 +84,9 @@ uint8_t autoscale lpgAeMultiplier;Multiplier of the acceleration enrichment on t
 uint16_t autoscale lpgMinPetrolBlendPw;Simultaneous mode: petrol pulses shorter than this are handled by the below minimum pulse strategy.;"ms", 0.01, 0, 0, 20, 2
 uint16_t lpgSmoothSwitchCycles;Engine cycles for a full smooth switch between 100% and 0% petrol.;"cycles", 1, 0, 1, 1000, 0
 uint8_t lpgBlendOverridePct;Petrol share forced by the blend override.;"%", 1, 0, 0, 100, 0
+uint8_t lpgFuelPumpOffDelay;No petrol must be injected this long before the fuel pump is switched off.;"s", 1, 0, 0, 250, 0
+uint16_t lpgFuelPumpRestartPressure;With a fuel pressure sensor the pump runs while the pressure is below this. 0 = off.;"kPa", 1, 0, 0, 1000, 0
+uint8_t lpgFuelPumpPressureHysteresis;The pump stops again once the fuel pressure is this far above the restart pressure.;"kPa", 1, 0, 0, 250, 0
 
 int16_t[LPG_DEADTIME_BATT_COUNT] autoscale lpgDeadTimeBattBins;;"volts", 0.01, 0, 0, 22, 2
 uint16_t[LPG_DEADTIME_PRESS_COUNT] lpgDeadTimePressureBins;;"kPa", 1, 0, 0, 1000, 0

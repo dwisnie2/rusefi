@@ -117,7 +117,8 @@ CCM_OPTIONAL static CanRead canRead[EFI_CAN_BUS_COUNT] = { CanRead(0), CanRead(1
 	, CanRead(2)
 #endif
 	};
-static CanWrite canWrite CCM_OPTIONAL;
+// in main RAM: with LPG and custom CAN TX the persistent config fills the F4 CCM
+static CanWrite canWrite;
 
 #if EFI_PROD_CODE
 static CANDriver* getCanDevice(size_t index)

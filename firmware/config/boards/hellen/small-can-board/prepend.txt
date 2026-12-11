@@ -9,6 +9,7 @@
 
 #define ts_show_egt false
 #define ts_show_engine_control false
+#define ts_show_can_custom_tx false
 
 #define ts_show_etb_pins false
 #define ts_show_analog_divider false

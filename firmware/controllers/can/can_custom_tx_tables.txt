@@ -1,9 +1,10 @@
 ! [tag:can_custom_tx] user defined CAN broadcast and dash text messages, frame layout in controllers/can/readme.md
+! field help lives in the canCustomTxHelp topic, per element tooltips would be repeated for every array entry
 #define CAN_DASH_MESSAGE_COUNT 8
 #define CAN_DASH_MESSAGE_TEXT_SIZE 24
 #define CAN_VALUE_NAME_SIZE 16
-#define CAN_USER_FRAME_COUNT 6
-#define CAN_USER_SIGNAL_COUNT 24
+#define CAN_USER_FRAME_COUNT 4
+#define CAN_USER_SIGNAL_COUNT 16
 #define CAN_DASH_MESSAGE_DEFAULT_ID 0x230
 
 custom can_value_name_t @@CAN_VALUE_NAME_SIZE@@ string, ASCII, @OFFSET@, @@CAN_VALUE_NAME_SIZE@@
@@ -13,7 +14,7 @@ custom can_message_text_t @@CAN_DASH_MESSAGE_TEXT_SIZE@@ string, ASCII, @OFFSET@
 custom can_message_condition_e 1 bits, U08, @OFFSET@, [0:2], @@can_message_condition_e_enum@@
 #define can_message_severity_e_enum "Info", "Warning", "Critical", "INVALID"
 custom can_message_severity_e 1 bits, U08, @OFFSET@, [0:1], @@can_message_severity_e_enum@@
-#define can_signal_byte_order_e_enum "Intel (little endian)", "Motorola (big endian)"
+#define can_signal_byte_order_e_enum "Intel", "Motorola"
 custom can_signal_byte_order_e 1 bits, U08, @OFFSET@, [0:0], @@can_signal_byte_order_e_enum@@
 #define can_signal_type_e_enum "Unsigned", "Signed"
 custom can_signal_type_e 1 bits, U08, @OFFSET@, [0:0], @@can_signal_type_e_enum@@
@@ -21,31 +22,31 @@ custom can_signal_type_e 1 bits, U08, @OFFSET@, [0:0], @@can_signal_type_e_enum@
 custom can_id_type_e 1 bits, U08, @OFFSET@, [0:0], @@can_id_type_e_enum@@
 
 struct can_dash_message_s
-	can_value_name_t source;Output channel checked by this message, the name used by Lua getOutput, for example coolant, RPMValue or checkEngine.
-	can_message_text_t text;Text sent to the display.
-	float threshold;Value the output channel is compared with.;"", 1, 0, -1000000, 1000000, 2
-	float hysteresis;Above and Below: the message stays active until the value is back by this much.;"", 1, 0, 0, 1000000, 2
+	can_value_name_t source;
+	can_message_text_t text;
+	float threshold;;"", 1, 0, -1000000, 1000000, 2
+	float hysteresis;;"", 1, 0, 0, 1000000, 2
 	can_message_condition_e condition;
 	can_message_severity_e severity;
-	uint8_t autoscale activationDelay;The condition must hold this long before the message is sent.;"s", 0.1, 0, 0, 25, 1
-	uint8_t autoscale showTime;The message is sent for this long once active. 0 = as long as the condition holds.;"s", 0.1, 0, 0, 25, 1
+	uint8_t autoscale activationDelay;;"s", 0.1, 0, 0, 25, 1
+	uint8_t autoscale showTime;;"s", 0.1, 0, 0, 25, 1
 end_struct
 
 struct can_user_frame_s
 	uint32_t id;;"", 1, 0, 0, 536870911, 0
-	uint16_t period;Transmit period, 0 = frame not sent.;"ms", 1, 0, 0, 10000, 0
-	uint8_t dlc;;"bytes", 1, 0, 0, 8, 0
+	uint16_t period;;"ms", 1, 0, 0, 10000, 0
+	uint8_t dlc;;"", 1, 0, 0, 8, 0
 	can_broadcast_channel_e bus;
 	can_id_type_e idType;
 end_struct
 
 struct can_user_signal_s
-	can_value_name_t source;Output channel sent in this signal, the name used by Lua getOutput. Empty = signal not used.
-	float factor;Physical value = raw x factor + offset, as in a DBC file.;"", 1, 0, -1000000, 1000000, 6
+	can_value_name_t source;
+	float factor;;"", 1, 0, -1000000, 1000000, 6
 	float offset;;"", 1, 0, -1000000, 1000000, 3
-	uint8_t frame;Frame carrying this signal, 0 = signal not used.;"", 1, 0, 0, 6, 0
-	uint8_t startBit;DBC start bit: the least significant bit for Intel, the most significant bit for Motorola.;"bit", 1, 0, 0, 63, 0
-	uint8_t length;;"bits", 1, 0, 1, 32, 0
+	uint8_t frame;;"", 1, 0, 0, 4, 0
+	uint8_t startBit;;"", 1, 0, 0, 63, 0
+	uint8_t length;;"", 1, 0, 1, 32, 0
 	can_signal_byte_order_e byteOrder;
 	can_signal_type_e valueType;
 end_struct

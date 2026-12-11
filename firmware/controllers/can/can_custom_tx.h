@@ -12,6 +12,11 @@
 
 #include <cstdint>
 
+// boards short on flash opt out, the config fields stay
+#ifndef EFI_CAN_CUSTOM_TX
+#define EFI_CAN_CUSTOM_TX TRUE
+#endif
+
 void updateCanCustomTx(CanCycle cycle, efitick_t nowNt);
 void resetCanCustomTx();
 void setCanCustomTxDefaults();

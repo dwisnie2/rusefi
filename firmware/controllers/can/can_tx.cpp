@@ -12,6 +12,7 @@
 #if EFI_CAN_SUPPORT || EFI_UNIT_TEST
 #include "can.h"
 #include "can_dash.h"
+#include "can_custom_tx.h"
 #endif
 
 #if EFI_CAN_SUPPORT
@@ -84,7 +85,7 @@ static uint16_t m_cycleCount = 0;
 }
 
 // this is invoked at CAN_CYCLE_FREQ frequency
-void CanWrite::PeriodicTask(efitick_t) {
+void CanWrite::PeriodicTask(efitick_t nowNt) {
 	ScopePerf pc(PE::CanThreadTx);
 	CanCycle cycle(m_cycleCount);
 
@@ -125,6 +126,7 @@ void CanWrite::PeriodicTask(efitick_t) {
 	}
 
 	updateDash(cycle);
+	updateCanCustomTx(cycle, nowNt);
 
   if (engineConfiguration->enableExtendedCanBroadcast || isHwQcMode()) {
 	  if (cycle.isInterval(CI::_100ms)) {

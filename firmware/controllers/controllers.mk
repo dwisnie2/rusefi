@@ -55,6 +55,7 @@ CONTROLLERS_SRC_CPP = \
 	$(CONTORLLERS_DIR)/can/rusefi_wideband.cpp \
 	$(CONTROLLERS_DIR)/can/can_tx.cpp \
 	$(CONTROLLERS_DIR)/can/can_dash.cpp \
+	$(CONTROLLERS_DIR)/can/can_custom_tx.cpp \
 	$(CONTROLLERS_DIR)/can/can_dash_ms.cpp \
 	$(CONTROLLERS_DIR)/can/can_dash_nissan.cpp \
 	$(CONTROLLERS_DIR)/can/can_dash_haltech.cpp \

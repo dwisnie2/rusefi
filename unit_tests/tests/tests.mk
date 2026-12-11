@@ -265,6 +265,7 @@ TESTS_SRC_CPP = \
 	tests/controllers/can/test_can_rx.cpp \
 	tests/controllers/can/test_can_vss.cpp \
 	tests/controllers/can/test_can_msg_tx.cpp \
+	tests/controllers/can/test_can_custom_tx.cpp \
 	tests/controllers/can/test_can_serial.cpp \
 	tests/controllers/can/test_can_wideband.cpp \
 	tests/controllers/can/test_obd2.cpp \

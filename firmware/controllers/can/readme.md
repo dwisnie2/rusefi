@@ -10,7 +10,7 @@ https://wiki.rusefi.com/CAN
 output channels by name, as Lua `getOutput()` (`RPMValue`, `coolant`, `checkEngine`, live data of
 modules such as `lpgState`). An unknown name or a non finite value is invalid.
 
-Custom broadcast: up to 4 frames (ID, 11/29 bit, DLC, period, bus) and 16 signals. A signal is
+Custom broadcast: up to 4 frames (ID, 11/29 bit, DLC, period, bus) and 12 signals. A signal is
 packed like in a DBC file: `raw = round((value - offset) / factor)`, saturated to its length,
 two's complement when signed; Intel start bit = LSB, Motorola start bit = MSB in DBC sawtooth
 numbering. Invalid values are sent as physical 0. Boards short on flash build without it

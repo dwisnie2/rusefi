@@ -17,9 +17,9 @@ void setCanCustomTxDefaults() {
 	for (auto& frame : config->canUserFrame) {
 		frame.dlc = 8;
 	}
-	for (auto& signal : config->canUserSignal) {
-		signal.factor = 1;
-		signal.length = 8;
+	for (auto& sig : config->canUserSignal) {
+		sig.factor = 1;
+		sig.length = 8;
 	}
 }
 
@@ -60,6 +60,18 @@ int signalBits(uint8_t length) {
 	return length < 1 ? 1 : (length > 32 ? 32 : length);
 }
 
+// config strings are not always terminated, trailing spaces from TS do not count
+size_t textLength(const char* text, size_t maxLength) {
+	size_t length = 0;
+	while (length < maxLength && text[length] != 0) {
+		length++;
+	}
+	while (length > 0 && text[length - 1] == ' ') {
+		length--;
+	}
+	return length;
+}
+
 } // namespace
 
 void resetCanCustomTx() {
@@ -89,11 +101,8 @@ static void refreshOutputChannels(efitick_t nowNt) {
 
 static expected<float> readOutputChannel(const char* configName) {
 	char name[CAN_VALUE_NAME_SIZE + 1];
-	size_t length = strnlen(configName, CAN_VALUE_NAME_SIZE);
+	const size_t length = textLength(configName, CAN_VALUE_NAME_SIZE);
 	memcpy(name, configName, length);
-	while (length > 0 && name[length - 1] == ' ') {
-		length--;
-	}
 	name[length] = 0;
 	if (length == 0) {
 		return unexpected;
@@ -169,14 +178,14 @@ static void sendUserFrames(efitick_t nowNt) {
 
 		refreshOutputChannels(nowNt);
 		uint8_t data[8] = {};
-		for (const auto& signal : config->canUserSignal) {
-			if (signal.frame != frameIndex + 1) {
+		for (const auto& sig : config->canUserSignal) {
+			if (sig.frame != frameIndex + 1) {
 				continue;
 			}
 			// an unknown or invalid output channel is sent as physical 0
-			const float value = readOutputChannel(signal.source).value_or(0);
-			const uint32_t raw = canEncodeSignalRaw(value, signal.factor, signal.offset, signal.length, signal.valueType);
-			canPackSignal(data, signal.startBit, signal.length, signal.byteOrder, raw);
+			const float value = readOutputChannel(sig.source).value_or(0);
+			const uint32_t raw = canEncodeSignalRaw(value, sig.factor, sig.offset, sig.length, sig.valueType);
+			canPackSignal(data, sig.startBit, sig.length, sig.byteOrder, raw);
 		}
 
 		const uint8_t dlc = frame.dlc > 8 ? 8 : frame.dlc;
@@ -225,18 +234,15 @@ static uint8_t severityCode(const can_dash_message_s& message) {
 }
 
 static void sendDashText(size_t slot, const can_dash_message_s& message, size_t bus) {
-	size_t length = strnlen(message.text, CAN_DASH_MESSAGE_TEXT_SIZE);
-	while (length > 0 && message.text[length - 1] == ' ') {
-		length--;
-	}
+	const size_t length = textLength(message.text, CAN_DASH_MESSAGE_TEXT_SIZE);
 	const size_t chunks = length == 0 ? 1 : (length + CAN_DASH_CHARS_PER_FRAME - 1) / CAN_DASH_CHARS_PER_FRAME;
 	for (size_t chunk = 0; chunk < chunks; chunk++) {
 		CanTxMessage msg(CanCategory::CUSTOM_TX, config->canDashMessageId, 8, bus);
 		msg[0] = static_cast<uint8_t>((slot & CAN_DASH_SLOT_MASK) | (severityCode(message) << CAN_DASH_SEVERITY_SHIFT) | CAN_DASH_SHOW_BIT);
 		msg[1] = static_cast<uint8_t>(chunk | (chunks << 4));
 		for (size_t i = 0; i < CAN_DASH_CHARS_PER_FRAME; i++) {
-			const size_t index = chunk * CAN_DASH_CHARS_PER_FRAME + i;
-			msg[2 + i] = index < length ? static_cast<uint8_t>(message.text[index]) : 0;
+			const size_t charIndex = chunk * CAN_DASH_CHARS_PER_FRAME + i;
+			msg[2 + i] = charIndex < length ? static_cast<uint8_t>(message.text[charIndex]) : 0;
 		}
 	}
 }

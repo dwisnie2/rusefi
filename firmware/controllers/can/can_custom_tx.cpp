@@ -23,7 +23,7 @@ void setCanCustomTxDefaults() {
 	}
 }
 
-#if EFI_CAN_SUPPORT || EFI_UNIT_TEST
+#if (EFI_CAN_SUPPORT || EFI_UNIT_TEST) && EFI_CAN_CUSTOM_TX
 #include "can_msg_tx.h"
 #include "value_lookup.h"
 #if EFI_TUNER_STUDIO
@@ -355,4 +355,4 @@ void updateCanCustomTx(CanCycle cycle, efitick_t nowNt) {
 	}
 }
 
-#endif // EFI_CAN_SUPPORT || EFI_UNIT_TEST
+#endif // (EFI_CAN_SUPPORT || EFI_UNIT_TEST) && EFI_CAN_CUSTOM_TX

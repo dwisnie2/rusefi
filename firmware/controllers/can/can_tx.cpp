@@ -126,7 +126,11 @@ void CanWrite::PeriodicTask(efitick_t nowNt) {
 	}
 
 	updateDash(cycle);
+#if EFI_CAN_CUSTOM_TX
 	updateCanCustomTx(cycle, nowNt);
+#else
+	UNUSED(nowNt);
+#endif
 
   if (engineConfiguration->enableExtendedCanBroadcast || isHwQcMode()) {
 	  if (cycle.isInterval(CI::_100ms)) {

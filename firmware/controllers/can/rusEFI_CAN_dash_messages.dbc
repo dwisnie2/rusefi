@@ -1,0 +1,66 @@
+VERSION ""
+
+
+NS_ :
+	NS_DESC_
+	CM_
+	BA_DEF_
+	BA_
+	VAL_
+	CAT_DEF_
+	CAT_
+	FILTER
+	BA_DEF_DEF_
+	EV_DATA_
+	ENVVAR_DATA_
+	SGTYPE_
+	SGTYPE_VAL_
+	BA_DEF_SGTYPE_
+	BA_SGTYPE_
+	SIG_TYPE_REF_
+	VAL_TABLE_
+	SIG_GROUP_
+	SIG_VALTYPE_
+	SIGTYPE_VALTYPE_
+	BO_TX_BU_
+	BA_DEF_REL_
+	BA_REL_
+	BA_DEF_DEF_REL_
+	BU_SG_REL_
+	BU_EV_REL_
+	BU_BO_REL_
+	SG_MUL_VAL_
+
+BS_:
+
+BU_:
+
+
+BO_ 560 DashMessageText: 8 Vector__XXX
+ SG_ Slot : 0|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ Severity : 4|2@1+ (1,0) [0|2] "" Vector__XXX
+ SG_ Show : 6|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ ChunkIndex : 8|4@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ ChunkCount : 12|4@1+ (1,0) [0|4] "" Vector__XXX
+ SG_ Char0 : 16|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ Char1 : 24|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ Char2 : 32|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ Char3 : 40|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ Char4 : 48|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ Char5 : 56|8@1+ (1,0) [0|255] "" Vector__XXX
+
+BO_ 561 DashMessageStatus: 8 Vector__XXX
+ SG_ ShownMask : 0|16@1+ (1,0) [0|65535] "" Vector__XXX
+ SG_ HighestSeverity : 16|8@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ ShownCount : 24|8@1+ (1,0) [0|16] "" Vector__XXX
+ SG_ NewestSlot : 32|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ Counter : 40|8@1+ (1,0) [0|255] "" Vector__XXX
+
+
+CM_ BO_ 560 "rusEFI display message text, ID = canDashMessageId (default 0x230). One frame per 6 characters, see controllers/can/readme.md";
+CM_ SG_ 560 Show "1 = show the slot with this text, 0 = remove the slot";
+CM_ BO_ 561 "rusEFI display message status, ID = canDashMessageId + 1, every 250 ms and on change";
+CM_ SG_ 561 HighestSeverity "0 = nothing shown, otherwise severity + 1";
+VAL_ 560 Severity 0 "Info" 1 "Warning" 2 "Critical" ;
+VAL_ 561 HighestSeverity 0 "None" 1 "Info" 2 "Warning" 3 "Critical" ;
+VAL_ 561 NewestSlot 255 "None" ;

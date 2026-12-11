@@ -11,6 +11,8 @@ const char *getCanCategory(CanCategory value) {
 			return "BENCH_TEST";
 		case CanCategory::CAN_IOBOX:
 			return "CAN_IOBOX";
+		case CanCategory::CUSTOM_TX:
+			return "CUSTOM_TX";
 		case CanCategory::DOWNSTREAM_FLASHING:
 			return "DOWNSTREAM_FLASHING";
 		case CanCategory::GDI:

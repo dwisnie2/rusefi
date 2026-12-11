@@ -65,6 +65,7 @@
 
 #include "board_overrides.h"
 #include "extra_flash_pages.h"
+#include "can_custom_tx.h"
 
 #define TS_DEFAULT_SPEED 38400
 
@@ -348,6 +349,7 @@ static void setDefaultCanSettings() {
 
 	// Don't enable, but set default address
 	engineConfiguration->verboseCanBaseAddress = CAN_DEFAULT_BASE;
+	setCanCustomTxDefaults();
 }
 
 static void setDefaultScriptParameters() {

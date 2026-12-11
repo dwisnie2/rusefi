@@ -738,6 +738,36 @@ typedef enum __attribute__ ((__packed__)) {
 	WBO_RE_FAILED = 3
 } can_wbo_re_status_e;
 
+// [tag:can_custom_tx] keep in sync with the lists in can_custom_tx_tables.txt
+enum class can_message_condition_e : uint8_t {
+	Disabled = 0,
+	Above = 1,
+	Below = 2,
+	Equal = 3,
+	NotEqual = 4,
+};
+
+enum class can_message_severity_e : uint8_t {
+	Info = 0,
+	Warning = 1,
+	Critical = 2,
+};
+
+enum class can_signal_byte_order_e : uint8_t {
+	Intel = 0,
+	Motorola = 1,
+};
+
+enum class can_signal_type_e : uint8_t {
+	Unsigned = 0,
+	Signed = 1,
+};
+
+enum class can_id_type_e : uint8_t {
+	Standard = 0,
+	Extended = 1,
+};
+
 typedef enum __attribute__((__packed__)) {
 	WBO_RE_ID1  =  0,
 	WBO_RE_ID2  =  1,

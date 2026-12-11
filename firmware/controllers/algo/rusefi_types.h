@@ -82,6 +82,10 @@ using vin_number_t = char[VIN_NUMBER_SIZE];
 
 using gppwm_note_t = char[GPPWM_NOTE_SIZE];
 
+using can_value_name_t = char[CAN_VALUE_NAME_SIZE];
+
+using can_message_text_t = char[CAN_DASH_MESSAGE_TEXT_SIZE];
+
 using brain_pin_e = Gpio;
 
 using egt_cs_array_t = brain_pin_e[EGT_CHANNEL_COUNT];
